@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  주식노트 (stock-note) v2.1 — 토스 스타일 매매 복기 · 배당 · 위기 신호 · 고수 매칭
+  주식노트 (stock-note) v2.2 — 토스 스타일 매매 복기 · 배당 · 위기 신호 · 고수 매칭
   · 이 파일에는 실제 개인 정보가 하나도 들어 있지 않습니다.
     기본 화면의 숫자·종목·금액은 전부 누구나 아는 종목으로 만든 가상 예시입니다.
   · 저장 위치: ① 이 브라우저(localStorage) ② (선택) 본인 구글 시트(Apps Script)
@@ -23,10 +23,13 @@
           (Code.gs v1.2.0 — 네이버 금융에서 종목코드와 현재가를 자동으로 채웁니다).
   · v2.0.1: 설정 「구글 시트 연결」 아래 [이 페이지 링크 복사] — 지금 연결된 주소가 들어간
     #s=<base64url> 링크를 클립보드로. 다른 기기에서 열면 자동 연결, 링크로 연 뒤 주소창은 정리.
-  · v2.1: 배당 자동 조회 — Code.gs v1.3.0이 보유 종목마다 네이버 금융에서 주당배당금과 결산월을 받아
+  · v2.1: 배당 자동 조회 — 보유 종목마다 주당배당금과 배당월을 받아
     시트 「배당공시」 탭에 auto-{종목코드}-{월} 행으로 채웁니다. 종목을 더 사고 팔면 수량이 따라오고,
     앱은 시세와 배당을 함께 받아 배당 화면(월별·종목별·예상 배당금)을 바로 다시 그립니다.
     자동 행이 아닌 직접 기록과 사용자가 채운 확정·지급일·메모는 건드리지 않습니다.
+  · v2.2: 시세·배당 자동화를 Code.gs v1.4.0으로 — 야후 파이낸스 차트 API와 종목코드 표
+    (krx-codes.json)를 써서 앱스 스크립트에서도 현재가·배당이 안정적으로 들어옵니다.
+    배당은 지급한 달마다 행이 생기고(분기배당은 4행), 시트가 숫자로 읽어 잃은 앞자리 0(3570→003570)도 되살립니다.
 -->
 <html lang="ko" data-theme="light">
 <head>
@@ -683,7 +686,7 @@ select.inp{appearance:none;-webkit-appearance:none;font-weight:700;background-im
 <body>
 <header class="topbar" id="topbar">
   <div class="wrap tbinner">
-    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span><span>주식노트</span><span class="ver">v2.1</span></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span><span>주식노트</span><span class="ver">v2.2</span></div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="home" class="on">홈</button>
       <button data-view="trades">매매 기록</button>
@@ -929,7 +932,7 @@ select.inp{appearance:none;-webkit-appearance:none;font-weight:700;background-im
 
 /* ========================================================== 상수 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
-var APP_VERSION = '2.1.0';
+var APP_VERSION = '2.2.0';
 
 /* v2.0 — 산 이유와 판 이유를 나눕니다. 옛 태그는 'LEGACY'로 남겨 지우지 않고 그대로 보여 줍니다. */
 var BUY_REASONS = [
@@ -2133,9 +2136,9 @@ function renderDividends(c, dv){
     state.data.dividends.forEach(function(x){ if (/^auto-/.test(String(x.id || '')) && num(x.qty) > 0) autoNames[x.name] = true; });
     var autoN = Object.keys(autoNames).length;
     if (!state.url){
-      autoNote.innerHTML = '시트를 연결하면 <b>보유 종목의 주당배당금·배당월</b>이 네이버 금융에서 자동으로 채워집니다.';
+      autoNote.innerHTML = '시트를 연결하면 <b>보유 종목의 현재가와 배당(지급한 달마다)</b>이 자동으로 채워집니다.';
     } else if (autoN){
-      autoNote.innerHTML = '네이버 금융 자동 · 보유 ' + autoN + '종목의 주당배당금·결산월을 시트 「배당공시」에서 가져옵니다' +
+      autoNote.innerHTML = '시세 자동 · 보유 ' + autoN + '종목의 배당(지급한 달마다)을 시트 「배당공시」에서 가져옵니다' +
         (state.data.priceAt ? ' · 마지막 갱신 ' + fmtAt(state.data.priceAt) : '') +
         '. 자동 행도 직접 고칠 수 있고, 확정·지급일·메모는 앱을 다시 열어도 그대로 남습니다.';
     } else {
@@ -2775,7 +2778,7 @@ function openSettings(){
     '<div class="setrow"><div><div class="sk">이 페이지 링크 복사</div><div class="ss" id="copyLinkHint">' +
       (state.url ? '지금 연결된 시트 주소가 들어간 링크를 복사합니다. 다른 기기에서 열면 자동으로 연결됩니다.' : '시트 주소를 연결하면 이 페이지 링크를 만들 수 있습니다.') +
     '</div></div><button class="btn sm" id="btnCopyLink">복사</button></div>' +
-    '<div class="setrow"><div><div class="sk">시세·배당 불러오기</div><div class="ss">네이버 금융에서 현재가·주당배당금·배당월을 채웁니다 · 앱을 열 때도 자동</div></div><button class="btn sm" id="btnPullPrices">불러오기</button></div>' +
+    '<div class="setrow"><div><div class="sk">시세·배당 불러오기</div><div class="ss">야후 파이낸스에서 현재가와 배당(지급한 달마다)을 채웁니다 · 앱을 열 때도 자동</div></div><button class="btn sm" id="btnPullPrices">불러오기</button></div>' +
     '<div class="setrow"><div><div class="sk">파일로 내보내기</div><div class="ss">JSON 파일 하나로 저장</div></div><button class="btn sm" id="btnExport">내보내기</button></div>' +
     '<div class="setrow"><div><div class="sk">백업 불러오기</div><div class="ss">내보낸 JSON 파일로 기록을 되돌립니다</div></div><button class="btn sm" id="btnImport">가져오기</button></div>' +
     '<div class="setrow"><div><div class="sk">예시 데이터로 되돌리기</div><div class="ss">지금 기록은 지워집니다</div></div><button class="btn sm" id="btnReset">되돌리기</button></div>' +
@@ -3057,7 +3060,7 @@ function setDot(kind, title){
   state.sync = kind;
 }
 
-/* v2.1 — 앱을 열면 구글 시트(Code.gs v1.3.0)가 네이버 금융에서 현재가와 배당을 받아 옵니다.
+/* v2.2 — 앱을 열면 구글 시트(Code.gs v1.4.0)가 야후 파이낸스에서 현재가와 배당을 받아 옵니다.
    조용히 반영하고, 실패하면 기존 숫자를 그대로 둡니다. */
 function applyPriceResult(res){
   if (!res || res.ok !== true) return 0;

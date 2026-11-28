@@ -161,7 +161,7 @@ async def main():
         badges = await pg.eval_on_selector_all("#divByStock .badge", "els=>els.map(e=>e.textContent)")
         check("종목별 목록에 '자동' 배지", badges.count("자동") == 3, badges)
         note = await pg.inner_text("#divAutoNote")
-        check("자동 조회 안내 문구", "네이버 금융 자동" in note and "3종목" in note, note)
+        check("자동 조회 안내 문구", "시세 자동" in note and "3종목" in note, note)
 
         ov = await pg.evaluate("()=>{const d=document.documentElement;return d.scrollWidth-d.clientWidth;}")
         check("모바일 가로 넘침 0", ov <= 0, ov)

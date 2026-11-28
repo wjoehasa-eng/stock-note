@@ -26,7 +26,7 @@
  *                    (이 접두어는 앱이 원금 포함 여부를 되살리려고 붙이는 표식이고, 일반 매매 ID에는 없습니다.)
  *  · 배당공시  : 종목명 | 월 | 주당예상 | 주당확정 | 수량 | 배당기준일 | 지급일 | 메모 | ID
  *                주당확정이 비어 있으면 '아직 공시 전'으로 보고 예상치를 씁니다.
- *                ID가 `auto-` 로 시작하는 행은 네이버 금융에서 자동으로 채운 행입니다
+ *                ID가 `auto-` 로 시작하는 행은 시세·배당 자동화가 채운 행입니다
  *                (주당예상·월·수량 자동 관리). 직접 넣은 행은 ID가 auto- 로 시작하지 않습니다.
  *  · 고수매칭  : 저자 | 제목 | 태그 | 핵심요지 | 출처 | ID
  *                태그 = `,` 로 연결,  핵심요지 = ` / ` 로 구분(앱에서 줄바꿈 목록으로 표시)
@@ -34,40 +34,51 @@
  *  · 설정      : 항목 | 값 | 비고
  *  · 시세      : 종목명 | 종목코드 | 현재가 | 갱신시각      (선택 · GOOGLEFINANCE 용)
  *
- * ── 시세·배당 자동화 (v1.3.0 부터 기본) ────────────────────────
+ * ── 시세·배당 자동화 (v1.4.0) ──────────────────────────────────
+ *  구글 앱스 스크립트 서버 IP 를 네이버 금융(m.stock.naver.com)이 막는 경우가 있어,
+ *  v1.4.0 부터는 야후 파이낸스 차트 API 를 1순위로 쓰고 네이버 금융은 보조로만 씁니다.
  *  저장(save)과 시세 조회(prices·refresh) 요청마다 아래 순서로 움직입니다.
  *   ① 매매기록에 있는 종목 중 시세 탭에 없는 종목을 시세 탭에 추가
- *   ② 종목코드가 빈 종목은 네이버 금융 검색(ac.stock.naver.com)으로 6자리 종목코드를 찾아 채움
- *   ③ 코드가 있는 종목의 현재가를 네이버 금융(m.stock.naver.com/api/stock/{code}/basic)에서 받아
- *      시세 탭 C열의 숫자를 갱신 (60초 캐시 · 하루 호출 한도 보호)
+ *   ② 종목코드가 빈 종목은 종목코드 표(krx-codes.json) → 네이버 검색(ac.stock.naver.com) 순서로 채움
+ *      · 표 주소: https://wjoehasa-eng.github.io/stock-note/krx-codes.json (종목명·코드·시장만, 개인정보 없음)
+ *      · 시트가 숫자로 읽어 앞자리 0이 사라진 코드(3570, 92460)는 003570·092460 으로 되살려 적습니다.
+ *   ③ 코드가 있는 종목의 현재가를 야후 파이낸스에서 받아 시세 탭 C열의 숫자를 갱신
+ *      · https://query1.finance.yahoo.com/v8/finance/chart/{코드}.KS|KQ?range=1d&interval=1d
+ *      · 야후가 안 되면 네이버 실시간 폴링(polling.finance.naver.com) → 네이버 모바일 API 순서로 시도
+ *      · 60초 캐시 · 실행 시간(30초) 보호
  *   ④ 지금 보유 중인 종목(매수+초기보유−매도 > 0)의 배당을 배당공시 탭에 자동으로 채움
- *      · 주당배당금(최근 결산 DPS) = m.stock.naver.com/api/stock/{code}/integration 의 dividend 값
- *      · 배당월 = 그 종목의 결산월(finance/summary 연간 손익 열 제목, 없으면 12월)
- *      · 수량 = 매매기록에서 계산한 보유 수량 (종목을 더 사고 팔면 자동으로 따라감)
+ *      · 야후 차트 API 의 배당 이벤트(range=2y&interval=1mo&events=div)를 읽어
+ *        최근 2년 사이에 실제로 지급된 달마다(달마다 가장 최근 금액) 자동 행을 만듭니다.
+ *        예) 분기배당 3·6·9·12월 → 4행, 연 1회 12월 → 1행, 인화정공 9월·12월 → 2행
+ *      · 주당예상 = 그 달의 주당배당금, 수량 = 매매기록에서 계산한 보유 수량(사고팔면 자동으로 따라감)
  *      · 자동 행의 ID = `auto-{종목코드}-{월}` · 6시간 캐시(배당은 자주 바뀌지 않음)
+ *      · 야후가 응답하지 못하거나 배당 기록이 없으면 네이버 금융의 최근 DPS·결산월로 대신하고,
+ *        이미 달별 행이 있으면 그 행을 그대로 두고 수량만 맞춥니다.
  *  · 자동 행은 주당예상·수량만 관리합니다. 사용자가 직접 채운 주당확정·배당기준일·지급일·메모와
  *    직접 추가한 행(ID가 auto- 로 시작하지 않음)은 절대 덮어쓰거나 지우지 않습니다.
  *  · 보유 수량이 0이 된 종목의 자동 행은 정리합니다. 다만 사용자가 값을 채워 둔 행은 지우지 않고
  *    수량 0으로 남겨 기록을 보존합니다.
  *  · 같은 종목·같은 달을 사용자가 직접 넣었으면 자동 행을 만들지 않습니다(이중 계산 방지).
- *  · 무배당(주당배당금 0) 종목은 자동 행을 만들지 않습니다.
+ *  · 무배당 종목은 자동 행을 만들지 않습니다.
  *  · C열에 GOOGLEFINANCE 수식이 들어 있는 칸은 수식을 지우지 않고 그대로 둡니다.
- *  · 네이버가 응답하지 못한 종목은 시세 탭에 남아 있던 숫자, 배당공시 탭에 남아 있던 행을 그대로 돌려 줍니다(폴백).
+ *  · 어느 소스도 응답하지 못한 종목은 시세 탭에 남아 있던 숫자, 배당공시 탭에 남아 있던 행을 그대로 돌려 줍니다(폴백).
  *  · 시세는 지연 시세이고 휴장일에는 전일 종가가 남습니다. 기록의 원본은 앱·시트이고 시세는 참고값입니다.
  *
  *  ※ 예전 방식(GOOGLEFINANCE)도 그대로 살아 있습니다.
  *      =IF(B2="","",GOOGLEFINANCE("KRX:" & B2))
- *    종목코드를 직접 넣어 두면 그 코드를 그대로 씁니다(네이버 검색 생략).
+ *    종목코드를 직접 넣어 두면 그 코드를 그대로 씁니다(종목코드 표 생략).
  *    예) 삼성전자 005930, SK텔레콤 017670, KB금융 105560, 맥쿼리인프라 088980
  *
  * API (브라우저는 JSONP GET 또는 text/plain POST 를 씁니다)
  *  ?action=ping                     연결 확인
  *  ?action=load                     전체 읽기 { ok, app, version, savedAt, data:{settings,prices,trades,dividends,gurus,curve} }
- *  ?action=prices                   네이버 금융에서 현재가·배당을 받아 시세·배당공시 탭을 갱신하고 반환
+ *  ?action=prices                   야후 파이낸스(보조: 네이버)에서 현재가·배당을 받아 시세·배당공시 탭을 갱신하고 반환
  *                                   { ok, prices:{종목명:현재가}, codes:{종목명:종목코드}, updated, refreshed,
+ *                                     sources:{yahoo,naver-poll,naver,cached},
  *                                     dividends:[{id,name,month,expectedPer,confirmedPer,qty,exDate,payDate,note}],
  *                                     divAdded, divUpdated, divRemoved, divFailed }
  *  ?action=refresh                  action=prices 와 같습니다(이름만 다름)
+ *  ?action=diag                     외부 소스(종목코드 표·야후·네이버)가 이 스크립트에서 열리는지 자가 진단
  *  ?action=save  (POST, JSON)       화면 상태 전체를 시트에 한 번에 저장 → 저장 뒤 시세도 같이 갱신
  *  ?callback=함수이름               JSONP 로 감싸서 응답
  *
@@ -83,7 +94,7 @@
 /** 스프레드시트 ID. 시트에 붙인(컨테이너 바인딩) 스크립트라면 비워 두세요. */
 var SHEET_ID = '';
 
-var BACKEND_VERSION = '1.3.0';
+var BACKEND_VERSION = '1.4.0';
 
 var TABS = {
   trades: '매매기록',
@@ -126,6 +137,7 @@ function doGet(e) {
   try {
     if (action === 'load') return out_(loadAll_({ refresh: String(p.refresh || '') === '1' }), callback);
     if (action === 'prices' || action === 'refresh') return out_(readPrices_(), callback);
+    if (action === 'diag') return out_(diag_(), callback);
     if (action === 'ping') return out_({ ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString() }, callback);
     return out_(status_(), callback);
   } catch (err) {
@@ -145,6 +157,7 @@ function doPost(e) {
     if (action === 'save') return out_(saveAll_(req));
     if (action === 'load') return out_(loadAll_({ refresh: !!req.refresh }));
     if (action === 'prices' || action === 'refresh') return out_(readPrices_());
+    if (action === 'diag') return out_(diag_());
     return out_(status_());
   } catch (err) {
     return out_({ ok: false, error: errText_(err) });
@@ -365,16 +378,26 @@ function readCurve_(ss) {
   return out;
 }
 
-/* ------------------------------------------------------------------ 시세 (네이버 금융) */
+/* ------------------------------------------------------------------ 시세·배당 소스 (야후 파이낸스 + 네이버 금융) */
 
 var NAVER_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15';
-var PRICE_CACHE_SEC = 60;
-var DIV_CACHE_SEC = 21600;        /* 배당 정보는 하루 몇 번만 바뀝니다 — 6시간 캐시 */
+var BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+/** 종목명 → 종목코드·시장 표. GitHub Pages 정적 파일(개인정보 없음). */
+var KRX_CODES_URL = 'https://wjoehasa-eng.github.io/stock-note/krx-codes.json';
+var YAHOO_HOSTS = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+
+var PRICE_CACHE_SEC = 60;         /* 현재가는 60초만 기억 — 화면을 열 때마다 최신에 가깝게 */
+var DIV_CACHE_SEC = 21600;        /* 배당 이벤트는 하루 몇 번만 바뀝니다 — 6시간 캐시 */
 var DIV_FAIL_CACHE_SEC = 600;     /* 실패는 10분만 기억해 다음 요청에서 다시 시도 */
+var KRX_CACHE_SEC = 21600;
+var SYM_CACHE_SEC = 21600;
+var DIV_WINDOW_MONTHS = 24;       /* 배당월 계산 창 — 최근 2년(야후 range=2y)에 실제 지급된 배당을 봅니다 */
 var MAX_AUTO_DIV = 40;            /* 자동 배당 행 대상 종목 수 상한(실행 시간 30초 보호) */
+var PRICE_BUDGET_MS = 20000;
+var KST_MS = 9 * 60 * 60 * 1000;
 
 /**
- * 시세·배당 조회 = 네이버 금융에서 받아 시트를 갱신하고 앱에 돌려 줍니다.
+ * 시세·배당 조회 = 야후 파이낸스(1순위)·네이버 금융(보조)에서 받아 시트를 갱신하고 앱에 돌려 줍니다.
  * 실패한 종목은 시트에 있던 값을 그대로 돌려 줍니다.
  */
 function readPrices_() {
@@ -410,9 +433,9 @@ function readPrices_() {
 function refreshMarket_(ss, opt) {
   ss = ss || ss_();
   opt = opt || {};
-  /* Apps Script 실행 제한(30초) 보호 — 이 시점을 넘으면 네이버 호출을 멈추고 시트에 있던 값을 씁니다. */
-  if (!opt.deadline) opt.deadline = Date.now() + (opt.budgetMs || 20000);
-  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, source: 'naver' };
+  /* Apps Script 실행 제한(30초) 보호 — 이 시점을 넘으면 외부 호출을 멈추고 시트에 있던 값을 씁니다. */
+  if (!opt.deadline) opt.deadline = Date.now() + (opt.budgetMs || PRICE_BUDGET_MS);
+  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, source: 'yahoo' };
   var mark = null;
   try { mark = refreshPrices_(ss, opt); } catch (e) { mark = null; }
   if (mark && mark.ok) {
@@ -423,6 +446,7 @@ function refreshMarket_(ss, opt) {
     out.added = mark.added || 0;
     out.coded = mark.coded || 0;
     out.failed = mark.failed || 0;
+    out.sources = mark.sources || {};
   }
   var div = null;
   try { div = refreshDividends_(ss, out.codes || {}, opt); } catch (e) { div = null; }
@@ -459,75 +483,367 @@ function tradeNames_(ss) {
   return out;
 }
 
-/** 종목명 → 6자리 종목코드 (네이버 금융 검색). 실패하면 '' */
-function naverCode_(name) {
-  name = String(name || '').trim();
-  if (!name) return '';
-  if (/^\d{6}$/.test(name)) return name;          /* 종목명 칸에 코드를 직접 넣은 경우 */
-  var cache = CacheService.getScriptCache();
-  var key = 'code:' + name;
-  var hit = cache.get(key);
-  if (hit) return hit === '-' ? '' : hit;
-  var code = '';
+/**
+ * 종목코드를 6자리 문자열로 맞춥니다.
+ * 시트가 숫자로 읽어 앞자리 0이 사라진 경우를 되살립니다. 예) 3570 → '003570', 92460 → '092460'
+ * 종목명 칸에 코드를 직접 넣은 경우(1~6자리)와, 영문이 섞인 코드(신주인수권 등)도 받습니다.
+ */
+function padCode6_(v) {
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return '';
+  s = s.replace(/\.0+$/, '');                    /* 3570.0 처럼 숫자로 읽힌 값 */
+  if (/^\d{1,6}$/.test(s)) return ('000000' + s).slice(-6);
+  if (/^[0-9A-Z]{6}$/.test(s)) return s;
+  return '';
+}
+
+/* ------------------------------------------------------------------ 작은 캐시 도구 */
+
+function cacheRead_(k, dflt) {
   try {
-    var url = 'https://ac.stock.naver.com/ac?q=' + encodeURIComponent(name) + '&target=stock';
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': NAVER_UA } });
+    var v = CacheService.getScriptCache().get(k);
+    return (v === null || v === undefined) ? dflt : v;
+  } catch (e) { return dflt; }
+}
+
+function cacheWrite_(k, v, sec) {
+  try { CacheService.getScriptCache().put(k, String(v), sec); } catch (e) {}
+}
+
+/** ScriptCache 는 한 키 100KB 제한이라 긴 문자열은 잘라서 나눠 담습니다. */
+function cacheGetChunks_(key) {
+  var n = Number(cacheRead_(key + ':n', '0'));
+  if (!n || n > 40) return '';
+  var s = '';
+  for (var i = 0; i < n; i++) {
+    var part = cacheRead_(key + ':' + i, null);
+    if (part === null) return '';
+    s += part;
+  }
+  return s;
+}
+
+function cachePutChunks_(key, text, sec) {
+  var size = 24000;
+  var n = Math.ceil(text.length / size);
+  if (n > 40) return;
+  var obj = {};
+  for (var i = 0; i < n; i++) obj[key + ':' + i] = text.substr(i * size, size);
+  obj[key + ':n'] = String(n);
+  try { CacheService.getScriptCache().putAll(obj, sec); } catch (e) {}
+}
+
+/* ------------------------------------------------------------------ 종목코드 표 (krx-codes.json) */
+
+var KRX_MEMO = null;   /* 한 실행 안에서는 한 번만 만듭니다 */
+
+function krxRaw_() {
+  var hit = cacheGetChunks_('krx:v1');
+  if (hit && hit.length > 200) return hit;
+  var text = '';
+  try {
+    var res = UrlFetchApp.fetch(KRX_CODES_URL, {
+      muteHttpExceptions: true,
+      headers: { 'User-Agent': BROWSER_UA, 'Accept': 'application/json' }
+    });
     if (res.getResponseCode() === 200) {
-      var j = JSON.parse(res.getContentText());
-      var items = (j && j.items) || [];
-      var dom = items.filter(function(it){ return it && String(it.nationCode || 'KOR') === 'KOR'; });
-      var flat = String(name).replace(/\s+/g, '');
-      var exact = dom.filter(function(it){ return String(it.name || '').replace(/\s+/g, '') === flat; })[0];
-      var pick = exact || dom[0] || items[0];
-      if (pick && /^[0-9A-Z]{6}$/.test(String(pick.code || ''))) code = String(pick.code);
+      var t = res.getContentText();
+      if (t && t.length > 200 && t.charAt(0) === '{') text = t;
     }
-  } catch (e) { code = ''; }
-  try { cache.put(key, code || '-', code ? 21600 : 600); } catch (e) {}
-  return code;
+  } catch (e) { text = ''; }
+  if (text) cachePutChunks_('krx:v1', text, KRX_CACHE_SEC);
+  return text;
 }
 
-/** 종목코드 → 현재가 (네이버 금융 모바일 API). 실패하면 0 */
-function naverPrice_(code) {
-  code = String(code || '').trim();
-  if (!code) return 0;
+/**
+ * krx-codes.json → { byName:{'삼성전자':{c:'005930',m:'KS'}}, byCode:{'005930':'KS'}, count, at }
+ * 파일이 없거나 못 받으면 빈 표를 돌려주고, 그때는 네이버 검색으로 코드를 찾습니다.
+ */
+function krxIndex_() {
+  if (KRX_MEMO) return KRX_MEMO;
+  var byName = {}, byCode = {}, at = '', count = 0;
+  var raw = krxRaw_();
+  if (raw) {
+    try {
+      var j = JSON.parse(raw);
+      at = String(j && j.at || '');
+      ['KS', 'KQ'].forEach(function (mk) {
+        var list = (j && j[mk]) || [];
+        for (var i = 0; i < list.length; i++) {
+          var pair = list[i] || [];
+          var code = padCode6_(pair[0]);
+          var name = String(pair[1] || '').trim();
+          if (!code || !name) continue;
+          var k = name.replace(/\s+/g, '');
+          if (!byName[k]) { byName[k] = { c: code, m: mk }; count += 1; }
+          if (!byCode[code]) byCode[code] = mk;
+        }
+      });
+    } catch (e) {}
+  }
+  KRX_MEMO = { byName: byName, byCode: byCode, count: count, at: at };
+  return KRX_MEMO;
+}
+
+/** 종목코드 → 시장 접미어('KS' 코스피 / 'KQ' 코스닥). 모르면 '' */
+function marketOf_(code) {
+  code = padCode6_(code);
+  if (!code) return '';
+  var mk = krxIndex_().byCode[code];
+  return mk || '';
+}
+
+/**
+ * 종목명 → { code:'005930', market:'KS' } (모르면 code:'')
+ *  ① 종목명 칸에 코드를 직접 넣은 경우  ② krx-codes.json  ③ 네이버 금융 검색
+ */
+function lookupStock_(name) {
+  name = String(name || '').trim();
+  if (!name) return { code: '', market: '' };
+  var direct = padCode6_(name);
+  if (direct) return { code: direct, market: marketOf_(direct) };
+
+  var key = 'lc:' + name;
+  var hit = cacheRead_(key, '');
+  if (hit) {
+    try { var c = JSON.parse(hit); if (c && typeof c.code === 'string') return c; } catch (e) {}
+  }
+  var out = { code: '', market: '' };
+  var idx = krxIndex_();
+  var e = idx.byName[name.replace(/\s+/g, '')];
+  if (e) out = { code: e.c, market: e.m };
+  else {
+    var nv = naverSearch_(name);
+    if (nv.code) out = nv;
+  }
+  cacheWrite_(key, JSON.stringify(out), out.code ? DIV_CACHE_SEC : DIV_FAIL_CACHE_SEC);
+  return out;
+}
+
+/** 종목명 → 6자리 종목코드 (v1.3.0 호환 이름). 실패하면 '' */
+function naverCode_(name) {
+  return lookupStock_(name).code;
+}
+
+/* ------------------------------------------------------------------ 야후 파이낸스 */
+
+/**
+ * 야후 차트 API 한 번 호출 → chart.result[0] (meta·timestamp·events).
+ * query1 이 막히면 query2 로 한 번 더 시도합니다. 실패는 null.
+ */
+function yahooChart_(sym, range, interval) {
+  sym = String(sym || '').trim();
+  if (!sym) return null;
+  var q = '?range=' + encodeURIComponent(range || '1d') +
+          '&interval=' + encodeURIComponent(interval || '1d') +
+          '&events=div&includePrePost=false';
+  for (var i = 0; i < YAHOO_HOSTS.length; i++) {
+    var url = YAHOO_HOSTS[i] + '/v8/finance/chart/' + encodeURIComponent(sym) + q;
+    try {
+      var res = UrlFetchApp.fetch(url, {
+        muteHttpExceptions: true,
+        headers: { 'User-Agent': BROWSER_UA, 'Accept': 'application/json' }
+      });
+      if (res.getResponseCode() !== 200) continue;
+      var j = JSON.parse(res.getContentText());
+      var r = j && j.chart && j.chart.result;
+      if (r && r[0] && r[0].meta) return r[0];
+    } catch (e) {}
+  }
+  return null;
+}
+
+/** 야후 차트 결과 → 현재가. 실패는 0 */
+function yahooPrice_(sym, chart) {
+  var r = chart || yahooChart_(sym, '1d', '1d');
+  if (!r) return 0;
+  var p = num_(r.meta && r.meta.regularMarketPrice);
+  if (p > 0) return p;
   try {
-    var url = 'https://m.stock.naver.com/api/stock/' + encodeURIComponent(code) + '/basic';
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': NAVER_UA } });
-    if (res.getResponseCode() !== 200) return 0;
-    var j = JSON.parse(res.getContentText());
-    var p = num_(j && j.closePrice);
-    if (p > 0) return p;
-    p = num_(j && j.lastClosePrice);
-    return p > 0 ? p : 0;
-  } catch (e) { return 0; }
+    var q = ((r.indicators || {}).quote || [])[0] || {};
+    var closes = q.close || [];
+    for (var i = closes.length - 1; i >= 0; i--) {
+      var c = num_(closes[i]);
+      if (c > 0) return c;
+    }
+  } catch (e) {}
+  return 0;
 }
 
-/* ------------------------------------------------------------------ 배당공시 (네이버 금융) */
+/** 밀리초 → 한국 시간 기준 연·월·일 (스크립트 시간대와 무관하게) */
+function kstParts_(ms) {
+  var d = new Date(num_(ms) + KST_MS);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+}
+
+/** 지금으로부터 N개월 전(한국 시간 기준)의 밀리초 */
+function monthsAgoMs_(months) {
+  var now = new Date();
+  var p = kstParts_(now.getTime());
+  return Date.UTC(p.y, (p.m - 1) - months, p.d) - KST_MS;
+}
+
+/**
+ * 야후 배당 이벤트 → { 월: { per: 주당배당금, date: 'YYYY-MM-DD', ms: 지급시각 } }
+ *  · 최근 2년 안에 실제로 지급된 배당을 보고, 달마다 '가장 최근에 지급한 금액'을 씁니다.
+ *    예) 분기배당 3·6·9·12월, 반기배당 9·12월 — 올해 그 달 지급이 아직 없으면 작년 그 달 지급분.
+ *  · 야후가 응답하지 못하면 null(실패), 응답했는데 배당이 없으면 {} (무배당).
+ */
+function yahooDividendMonths_(sym, chart) {
+  var r = chart || yahooChart_(sym, '2y', '1mo');
+  if (!r) return null;
+  var ev = (r.events && r.events.dividends) || {};
+  var fromMs = monthsAgoMs_(DIV_WINDOW_MONTHS);
+  var byYm = {};
+  Object.keys(ev).forEach(function (k) {
+    var e = ev[k];
+    if (!e) return;
+    var t = num_(e.date) * 1000;
+    if (!(t >= fromMs)) return;
+    var p = kstParts_(t);
+    var ym = p.y + '-' + p.m;
+    var cur = byYm[ym] || (byYm[ym] = { ms: 0, per: 0, date: '' });
+    cur.per += num_(e.amount);
+    if (t > cur.ms) cur.ms = t;
+    cur.date = p.y + '-' + ('0' + p.m).slice(-2) + '-' + ('0' + p.d).slice(-2);
+  });
+  var months = {};
+  var keys = Object.keys(byYm).sort();
+  keys.forEach(function (ym) {
+    var cur = byYm[ym];
+    var p = kstParts_(cur.ms);
+    var prev = months[p.m];
+    if (!prev || cur.ms > prev.ms) {
+      months[p.m] = { per: Math.round(cur.per * 100) / 100, date: cur.date, ms: cur.ms };
+    }
+  });
+  return months;
+}
+
+/** 배당 이벤트 6시간 캐시(실패 10분) — 같은 종목을 여러 번 부르지 않게 */
+function yahooDivMonthsCached_(sym) {
+  var key = 'yd:' + sym;
+  var hit = cacheRead_(key, '');
+  if (hit) {
+    try {
+      var c = JSON.parse(hit);
+      if (c && typeof c.ok === 'boolean') return c.ok ? c.months : null;
+    } catch (e) {}
+  }
+  var months = yahooDividendMonths_(sym);
+  var ok = !!months;
+  cacheWrite_(key, JSON.stringify({ ok: ok, months: ok ? months : null, at: new Date().toISOString() }),
+    ok ? DIV_CACHE_SEC : DIV_FAIL_CACHE_SEC);
+  return months;
+}
+
+/** 종목코드 → 야후 티커(예: 101930.KQ). 시장을 모르면 .KS → .KQ 순서로 확인하고 기억합니다. */
+function symFor_(code) {
+  code = padCode6_(code);
+  if (!code) return '';
+  var mk = marketOf_(code);
+  if (mk) return code + '.' + mk;
+  var hit = cacheRead_('sym:' + code, '');
+  if (hit) return hit === '-' ? '' : hit;
+  mk = naverMarket_(code);
+  if (mk) { cacheWrite_('sym:' + code, code + '.' + mk, SYM_CACHE_SEC); return code + '.' + mk; }
+  var order = ['KS', 'KQ'];
+  for (var i = 0; i < order.length; i++) {
+    var sym = code + '.' + order[i];
+    if (yahooChart_(sym, '5d', '1d')) { cacheWrite_('sym:' + code, sym, SYM_CACHE_SEC); return sym; }
+  }
+  cacheWrite_('sym:' + code, '-', DIV_FAIL_CACHE_SEC);
+  return '';
+}
+
+/* ------------------------------------------------------------------ 네이버 금융 (보조·폴백) */
 
 /** 네이버 금융 JSON GET — 실패하면 null */
 function naverJson_(url) {
-  var ua = { 'User-Agent': NAVER_UA };
   try {
-    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: ua });
+    var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': BROWSER_UA } });
     if (res.getResponseCode() !== 200) return null;
     return JSON.parse(res.getContentText());
   } catch (e) { return null; }
 }
 
+/** 종목명 → { code, market } (네이버 자동완성 검색). 모르면 code:'' */
+function naverSearch_(name) {
+  name = String(name || '').trim();
+  var out = { code: '', market: '' };
+  if (!name) return out;
+  var j = naverJson_('https://ac.stock.naver.com/ac?q=' + encodeURIComponent(name) + '&target=stock');
+  var items = (j && j.items) || [];
+  var dom = items.filter(function (it) { return it && String(it.nationCode || 'KOR') === 'KOR'; });
+  var flat = name.replace(/\s+/g, '');
+  var exact = dom.filter(function (it) { return String(it.name || '').replace(/\s+/g, '') === flat; })[0];
+  var pick = exact || dom[0] || items[0];
+  var code = padCode6_(pick && pick.code);
+  if (!code) return out;
+  var t = String((pick && (pick.typeCode || pick.typeName)) || '').toUpperCase();
+  var mk = '';
+  if (t.indexOf('KOSPI') >= 0) mk = 'KS';
+  else if (t.indexOf('KOSDAQ') >= 0) mk = 'KQ';
+  return { code: code, market: mk };
+}
+
+/** 종목코드 → 시장 접미어. 네이버 실시간 폴링이 알려 줍니다. 모르면 '' */
+function naverMarket_(code) {
+  code = padCode6_(code);
+  if (!code) return '';
+  var j = naverJson_('https://polling.finance.naver.com/api/realtime/domestic/stock/' + encodeURIComponent(code));
+  var d = j && j.datas && j.datas[0];
+  var mk = String(((d || {}).stockExchangeType || {}).code || '').toUpperCase();
+  return (mk === 'KS' || mk === 'KQ') ? mk : '';
+}
+
+/** 종목코드 → 현재가 (네이버 실시간 폴링). 실패는 0 */
+function naverPollPrice_(code) {
+  code = padCode6_(code);
+  if (!code) return 0;
+  var j = naverJson_('https://polling.finance.naver.com/api/realtime/domestic/stock/' + encodeURIComponent(code));
+  var d = j && j.datas && j.datas[0];
+  var p = num_(d && d.closePrice);
+  return p > 0 ? p : 0;
+}
+
+/** 종목코드 → 현재가 (네이버 모바일 API). 실패는 0 */
+function naverPrice_(code) {
+  code = padCode6_(code);
+  if (!code) return 0;
+  var j = naverJson_('https://m.stock.naver.com/api/stock/' + encodeURIComponent(code) + '/basic');
+  if (!j) return 0;
+  var p = num_(j.closePrice);
+  if (p > 0) return p;
+  p = num_(j.lastClosePrice);
+  return p > 0 ? p : 0;
+}
+
+/** 종목코드 → 현재가. 야후 → 네이버 실시간 → 네이버 모바일 순서. { price, source } */
+function quotePrice_(code, sym) {
+  var p = sym ? yahooPrice_(sym) : 0;
+  if (p > 0) return { price: p, source: 'yahoo' };
+  p = naverPollPrice_(code);
+  if (p > 0) return { price: p, source: 'naver-poll' };
+  p = naverPrice_(code);
+  if (p > 0) return { price: p, source: 'naver' };
+  return { price: 0, source: '' };
+}
+
+/* ------------------------------------------------------------------ 배당공시 (야후 파이낸스 → 네이버 금융) */
+
 /**
- * 종목코드 → 최근 주당배당금(DPS)·배당수익률.
+ * 종목코드 → 최근 주당배당금(DPS)·배당수익률 (네이버 금융 통합 정보).
  * m.stock.naver.com/api/stock/{code}/integration 의 totalInfos 안에서
  *   { code:'dividend', value:'5,913원' }        ← 최근 결산 주당배당금
  *   { code:'dividendYieldRatio', value:'3.45%' }
  * 를 읽습니다. 6시간 캐시(실패는 10분만 기억).
  */
 function naverDividendInfo_(code) {
-  code = String(code || '').trim();
+  code = padCode6_(code);
   if (!code) return { ok: false, dps: 0, yieldRatio: 0 };
-  var cache = CacheService.getScriptCache();
   var key = 'div:' + code;
-  var hit = null;
-  try { hit = cache.get(key); } catch (e) {}
+  var hit = cacheRead_(key, '');
   if (hit) {
     try { var c = JSON.parse(hit); if (c && typeof c.ok === 'boolean') return c; } catch (e) {}
   }
@@ -542,7 +858,7 @@ function naverDividendInfo_(code) {
     });
     out.at = new Date().toISOString();
   }
-  try { cache.put(key, JSON.stringify(out), out.ok ? DIV_CACHE_SEC : DIV_FAIL_CACHE_SEC); } catch (e) {}
+  cacheWrite_(key, JSON.stringify(out), out.ok ? DIV_CACHE_SEC : DIV_FAIL_CACHE_SEC);
   return out;
 }
 
@@ -551,12 +867,10 @@ function naverDividendInfo_(code) {
  * 모르면 12월(한국 상장사 대부분이 12월 결산)을 돌려 줍니다. 6시간 캐시.
  */
 function naverFiscalMonth_(code) {
-  code = String(code || '').trim();
+  code = padCode6_(code);
   if (!code) return 12;
-  var cache = CacheService.getScriptCache();
   var key = 'fmon:' + code;
-  var hit = null;
-  try { hit = cache.get(key); } catch (e) {}
+  var hit = cacheRead_(key, '');
   if (hit && /^\d{1,2}$/.test(hit)) return Number(hit);
   var month = 12;
   var j = naverJson_('https://m.stock.naver.com/api/stock/' + encodeURIComponent(code) + '/finance/summary');
@@ -572,7 +886,7 @@ function naverFiscalMonth_(code) {
       }
     }
   } catch (e) {}
-  try { cache.put(key, String(month), DIV_CACHE_SEC); } catch (e) {}
+  cacheWrite_(key, String(month), DIV_CACHE_SEC);
   return month;
 }
 
@@ -597,8 +911,10 @@ function holdingsQty_(ss) {
 
 /**
  * 배당공시 탭을 지금 보유 종목에 맞춰 자동으로 채우고 고칩니다.
- *  · 보유 수량 > 0 인 종목마다 자동 행 1개(id = auto-{코드}-{월})를 유지
- *  · 주당예상 = 네이버 금융 최근 주당배당금, 월 = 결산월, 수량 = 보유 수량
+ *  · 보유 수량 > 0 인 종목마다, 실제로 배당을 지급한 달마다 자동 행 1개(id = auto-{코드}-{월})를 유지
+ *      예) 분기배당(3·6·9·12월) → 4행, 연 1회(12월) → 1행, 인화정공(9·12월) → 2행
+ *  · 주당예상 = 야후 파이낸스에 기록된 그 달의 주당배당금, 수량 = 보유 수량
+ *  · 야후가 응답하지 못하면 네이버 금융의 최근 DPS·결산월로 대신하고, 그것도 안 되면 기존 행을 그대로 둡니다.
  *  · 사용자 행(id가 auto- 아님)과 사용자가 채운 주당확정·배당기준일·지급일·메모는 보존
  *  · 보유 수량이 0이 된 자동 행은 지우되, 사용자가 값을 채운 행은 수량 0으로 남겨 보존
  */
@@ -606,7 +922,7 @@ function refreshDividends_(ss, codes, opt) {
   ss = ss || ss_();
   codes = codes || {};
   opt = opt || {};
-  var deadline = opt.deadline || (Date.now() + 20000);
+  var deadline = opt.deadline || (Date.now() + PRICE_BUDGET_MS);
   var sh = ensureHeader_(tab_(ss, TABS.dividends, HEADERS.dividends), HEADERS.dividends);
   var last = sh.getLastRow();
   var raw = last > 1 ? sh.getRange(2, 1, last - 1, HEADERS.dividends.length).getValues() : [];
@@ -648,58 +964,99 @@ function refreshDividends_(ss, codes, opt) {
     if (dropIfEmpty) kept += 1;
     out.push(rec);
   }
+  function sameRow(a, b) {
+    return a.name === b.name && num_(a.month) === num_(b.month) && num_(a.expectedPer) === num_(b.expectedPer) &&
+      num_(a.qty) === num_(b.qty) &&
+      (a.confirmedPer === b.confirmedPer || num_(a.confirmedPer) === num_(b.confirmedPer)) &&
+      (a.exDate || '') === (b.exDate || '') && (a.payDate || '') === (b.payDate || '') &&
+      (a.note || '') === (b.note || '');
+  }
+  function emptyCarry() { return { confirmedPer: null, exDate: '', payDate: '', note: '' }; }
 
   hold.order.filter(function (n) { return hold.qty[n] > 0; }).forEach(function (name) {
     var qty = hold.qty[name];
     var prev = autoRows.filter(function (a) { return a.name === name; });
     if (budget <= 0 || Date.now() > deadline) { prev.forEach(function (p) { keepPrev(p, qty, false); }); skipped += 1; return; }
     budget -= 1;
-    var code = String(codes[name] || '').trim() || naverCode_(name);
-    var info = code ? naverDividendInfo_(code) : { ok: false, dps: 0 };
 
-    if (!info.ok) {
-      /* 네이버가 응답하지 못하면 기존 자동 행을 그대로 살려 두고 수량만 맞춥니다. */
-      failed += 1;
-      prev.forEach(function (p) { keepPrev(p, qty, false); });
-      items.push({ name: name, code: code, ok: false, dps: prev.length ? prev[0].expectedPer : 0, month: prev.length ? prev[0].month : 0, qty: qty });
-      return;
+    var code = padCode6_(codes[name]) || lookupStock_(name).code;
+    var sym = code ? symFor_(code) : '';
+    var months = sym ? yahooDivMonthsCached_(sym) : null;
+    var source = 'yahoo';
+
+    if (!months || !Object.keys(months).length) {
+      /* 야후가 응답하지 못했거나 배당 이벤트가 없음 — 네이버 금융으로 교차 확인합니다. */
+      var info = code ? naverDividendInfo_(code) : { ok: false, dps: 0 };
+      if (info.ok && info.dps > 0) {
+        if (prev.length) {
+          /* 이미 받아 둔 달별 행이 있으면 그대로 두고 수량만 맞춥니다. */
+          prev.forEach(function (p) { keepPrev(p, qty, false); });
+          items.push({ name: name, code: code, ok: true, source: 'naver-keep', dps: info.dps, months: prev.map(function (p) { return num_(p.month); }), qty: qty });
+          return;
+        }
+        months = {};
+        months[clampMonth_(naverFiscalMonth_(code))] = { per: info.dps, date: '' };
+        source = 'naver';
+      } else if (months) {
+        /* 야후는 정상 응답했는데 배당이 없음 → 무배당으로 보고 자동 행을 정리합니다. */
+        source = 'yahoo';
+      } else {
+        failed += 1;
+        prev.forEach(function (p) { keepPrev(p, qty, false); });
+        items.push({ name: name, code: code, ok: false, source: '', dps: 0, months: prev.map(function (p) { return num_(p.month); }), qty: qty });
+        return;
+      }
     }
-    if (!(info.dps > 0)) {
-      /* 무배당 — 행을 만들지 않습니다. 사용자가 값을 채운 행만 수량 0으로 보존. */
-      prev.forEach(function (p) { keepPrev(p, 0, true); });
-      items.push({ name: name, code: code, ok: true, dps: 0, month: 0, qty: qty });
-      return;
-    }
-    var month = prev.length ? (num_(prev[0].month) || 1) : clampMonth_(naverFiscalMonth_(code));
-    /* 같은 종목·같은 달을 사용자가 직접 넣었으면 자동 행은 만들지 않습니다(이중 계산 방지). */
-    if (userHas(name, month)) {
-      prev.forEach(function (p) {
-        taken[p.id] = 1;
-        if (hasUserContent(p)) { p.qty = 0; kept += 1; out.push(p); } else { removed += 1; }
-      });
-      items.push({ name: name, code: code, ok: true, dps: info.dps, month: month, qty: qty, user: true });
-      return;
-    }
-    var carry = { confirmedPer: null, exDate: '', payDate: '', note: '' };
+
+    /* 달별로 사용자가 채운 값은 이어받습니다. */
+    var carry = {};
     prev.forEach(function (p) {
-      taken[p.id] = 1;
-      if (carry.confirmedPer === null && p.confirmedPer !== null) carry.confirmedPer = p.confirmedPer;
-      if (!carry.exDate && p.exDate) carry.exDate = p.exDate;
-      if (!carry.payDate && p.payDate) carry.payDate = p.payDate;
-      if (!carry.note && p.note) carry.note = p.note;
+      var m = num_(p.month) || 1;
+      var c = carry[m] || (carry[m] = emptyCarry());
+      if (c.confirmedPer === null && p.confirmedPer !== null) c.confirmedPer = p.confirmedPer;
+      if (!c.exDate && p.exDate) c.exDate = p.exDate;
+      if (!c.payDate && p.payDate) c.payDate = p.payDate;
+      if (!c.note && p.note) c.note = p.note;
     });
-    var rec = {
-      name: name, month: month, expectedPer: info.dps, confirmedPer: carry.confirmedPer,
-      qty: qty, exDate: carry.exDate, payDate: carry.payDate, note: carry.note,
-      id: 'auto-' + code + '-' + month
-    };
-    var old = prev.filter(function (p) { return p.id === rec.id; })[0];
-    if (!old) added += 1;
-    else if (old.expectedPer !== rec.expectedPer || old.qty !== rec.qty || old.month !== rec.month ||
-             old.confirmedPer !== rec.confirmedPer || old.exDate !== rec.exDate ||
-             old.payDate !== rec.payDate || old.note !== rec.note) updated += 1;
-    out.push(rec);
-    items.push({ name: name, code: code, ok: true, dps: info.dps, month: month, qty: qty });
+
+    var monthList = Object.keys(months).map(Number).filter(function (m) { return m >= 1 && m <= 12; })
+      .sort(function (a, b) { return a - b; });
+    var made = [];
+    monthList.forEach(function (m) {
+      if (userHas(name, m)) {
+        /* 같은 종목·같은 달을 사용자가 직접 넣었으면 자동 행은 만들지 않습니다(이중 계산 방지). */
+        prev.filter(function (p) { return (num_(p.month) || 1) === m; }).forEach(function (p) {
+          taken[p.id] = 1;
+          if (hasUserContent(p)) { p.qty = 0; kept += 1; out.push(p); } else removed += 1;
+        });
+        return;
+      }
+      var c = carry[m] || emptyCarry();
+      made.push({
+        name: name, month: m, expectedPer: months[m].per, confirmedPer: c.confirmedPer,
+        qty: qty, exDate: c.exDate, payDate: c.payDate, note: c.note,
+        id: 'auto-' + code + '-' + m
+      });
+    });
+
+    made.forEach(function (rec) {
+      var old = prev.filter(function (p) { return p.id === rec.id; })[0];
+      taken[rec.id] = 1;
+      if (!old) added += 1;
+      else if (!sameRow(old, rec)) updated += 1;
+      out.push(rec);
+    });
+    /* 이번에 만들지 않은 기존 자동 행 — 그 달 배당이 사라졌거나 종목코드가 바뀐 경우 */
+    prev.forEach(function (p) {
+      if (taken[p.id]) return;
+      taken[p.id] = 1;
+      if (hasUserContent(p)) { p.qty = 0; kept += 1; out.push(p); }
+      else removed += 1;
+    });
+
+    var dps = 0;
+    monthList.forEach(function (m) { dps += num_(months[m].per); });
+    items.push({ name: name, code: code, ok: true, source: source, dps: Math.round(dps * 100) / 100, months: monthList, qty: qty });
   });
 
   /* 보유하지 않게 된 종목의 자동 행 — 사용자가 채운 값이 없으면 정리 */
@@ -763,16 +1120,26 @@ function stableId_(seed) {
   return 'u' + h.toString(36);
 }
 
+/** 시세 탭 B열(종목코드)에 6자리 문자열로 씁니다. 앞자리 0이 사라지지 않게 셀을 텍스트로 둡니다. */
+function setCodeCell_(sh, row, code) {
+  code = padCode6_(code);
+  if (!code) return;
+  var cell = sh.getRange(row, 2);
+  try { cell.setNumberFormat('@'); } catch (e) {}
+  try { cell.setValue(code); } catch (e) {}
+}
+
 /**
  * 시세 탭을 최신으로:
  *  · 매매기록에 있는데 시세 탭에 없는 종목 → 줄 추가
- *  · 코드가 빈 종목 → 네이버 검색으로 코드 채움
- *  · 코드가 있는 종목 → 네이버 현재가로 C열 갱신(수식이 있는 칸은 건드리지 않음)
+ *  · 코드가 빈 종목 → 종목코드 표(krx-codes.json) → 네이버 검색 순서로 채움
+ *  · 숫자로 읽혀 앞자리 0이 사라진 코드(3570) → 003570 으로 되살려 기록
+ *  · 코드가 있는 종목 → 야후 파이낸스 현재가(실패하면 네이버)로 C열 갱신(수식이 있는 칸은 건드리지 않음)
  */
 function refreshPrices_(ss, opt) {
   ss = ss || ss_();
   opt = opt || {};
-  var deadline = opt.deadline || (Date.now() + 20000);
+  var deadline = opt.deadline || (Date.now() + PRICE_BUDGET_MS);
   var sh = ensureHeader_(tab_(ss, TABS.prices, HEADERS.prices), HEADERS.prices);
   var last = sh.getLastRow();
   var values = last > 1 ? sh.getRange(2, 1, last - 1, 4).getValues() : [];
@@ -782,11 +1149,19 @@ function refreshPrices_(ss, opt) {
   values.forEach(function(r, i){
     var name = String(r[0] || '').trim();
     if (!name) return;
+    var raw = String(r[1] === null || r[1] === undefined ? '' : r[1]).trim();
     var e = {
-      row: i + 2, name: name, code: String(r[1] || '').trim(),
-      value: num_(r[2]), formula: String((formulas[i] || [''])[0] || '')
+      row: i + 2, name: name,
+      code: padCode6_(raw), rawCode: raw,
+      value: num_(r[2]),
+      formula: String((formulas[i] || [''])[0] || '')
     };
     entries.push(e); byName[name] = e;
+  });
+
+  /* ⓪ 앞자리 0이 사라진 코드 되살리기 (3570 → 003570) */
+  entries.forEach(function(e){
+    if (e.code && e.rawCode !== e.code) setCodeCell_(sh, e.row, e.code);
   });
 
   /* ① 매매기록 종목 중 빠진 줄 추가 */
@@ -795,7 +1170,7 @@ function refreshPrices_(ss, opt) {
     if (byName[n] || entries.length >= 80) return;
     var row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, 4).setValues([[n, '', '', '']]);
-    var e = { row: row, name: n, code: '', value: 0, formula: '' };
+    var e = { row: row, name: n, code: '', rawCode: '', value: 0, formula: '' };
     entries.push(e); byName[n] = e; added += 1;
   });
 
@@ -805,16 +1180,17 @@ function refreshPrices_(ss, opt) {
     if (!e.code) {
       if (Date.now() > deadline) { skipped += 1; }
       else {
-        var c = naverCode_(e.name);
-        if (c) { e.code = c; sh.getRange(e.row, 2).setValue(c); coded += 1; }
+        var found = lookupStock_(e.name);
+        if (found.code) { e.code = found.code; setCodeCell_(sh, e.row, e.code); coded += 1; }
       }
     }
     if (e.code) codes[e.name] = e.code;
   });
 
-  /* ③ 현재가 (60초 캐시) */
+  /* ③ 현재가 (60초 캐시) — 야후 파이낸스 우선, 네이버는 보조 */
   var cached = cacheGet_('prices');
   var prices = {}, got = 0, failed = 0;
+  var sources = { yahoo: 0, 'naver-poll': 0, naver: 0, cached: 0 };
   entries.forEach(function(e){
     if (!e.code) {
       /* 코드를 못 찾았어도 시세 탭에 숫자가 있으면 그 값을 그대로 전달합니다. */
@@ -822,12 +1198,17 @@ function refreshPrices_(ss, opt) {
       return;
     }
     var p = num_(cached[e.name]);
+    var src = 'cached';
     if (!(p > 0)) {
       if (Date.now() > deadline) { skipped += 1; }
-      else p = naverPrice_(e.code);
+      else {
+        var q = quotePrice_(e.code, symFor_(e.code));
+        p = q.price; src = q.source;
+      }
     }
     if (p > 0) {
       prices[e.name] = p; got += 1;
+      if (sources[src] !== undefined) sources[src] += 1;
       if (!e.formula) sh.getRange(e.row, 3).setValue(p);    /* GOOGLEFINANCE 수식은 보존 */
     } else {
       failed += 1;
@@ -841,7 +1222,7 @@ function refreshPrices_(ss, opt) {
   return {
     ok: true, prices: prices, codes: codes,
     updated: now.toISOString(), refreshed: got, added: added, coded: coded, failed: failed,
-    partial: skipped > 0, source: 'naver'
+    partial: skipped > 0, source: 'yahoo', sources: sources
   };
 }
 
@@ -853,6 +1234,43 @@ function cacheGet_(k) {
 }
 function cachePut_(k, o) {
   try { CacheService.getScriptCache().put('sn:' + k, JSON.stringify(o), PRICE_CACHE_SEC); } catch (e) {}
+}
+
+/* ------------------------------------------------------------------ 자가 진단 */
+
+/**
+ * 외부 소스가 이 스크립트에서 실제로 열리는지 확인합니다.
+ *   .../exec?action=diag
+ * 시세 탭 종목 3개로 종목코드 표·야후·네이버를 차례로 시험하고 결과만 돌려 줍니다.
+ */
+function diag_() {
+  var ss = ss_();
+  var names = tradeNames_(ss).slice(0, 3);
+  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString(), sources: {}, sample: [] };
+  var t0 = Date.now();
+  var idx = krxIndex_();
+  out.sources.krx = { ok: idx.count > 0, count: idx.count, at: idx.at, ms: Date.now() - t0 };
+  t0 = Date.now();
+  out.sources.yahooPrice = { ok: yahooPrice_('005930.KS') > 0, ms: Date.now() - t0 };
+  t0 = Date.now();
+  out.sources.yahooDiv = { ok: yahooDividendMonths_('005930.KS') !== null, ms: Date.now() - t0 };
+  t0 = Date.now();
+  out.sources.naverPoll = { ok: naverPollPrice_('005930') > 0, ms: Date.now() - t0 };
+  t0 = Date.now();
+  out.sources.naverBasic = { ok: naverPrice_('005930') > 0, ms: Date.now() - t0 };
+  names.forEach(function (n) {
+    var s = lookupStock_(n);
+    var rec = { name: n, code: s.code, market: s.market };
+    if (s.code) {
+      var sym = symFor_(s.code);
+      rec.sym = sym;
+      rec.price = sym ? yahooPrice_(sym) : 0;
+      var months = sym ? yahooDividendMonths_(sym) : null;
+      rec.divMonths = months ? Object.keys(months).map(Number).sort(function (a, b) { return a - b; }) : null;
+    }
+    out.sample.push(rec);
+  });
+  return out;
 }
 
 /* ------------------------------------------------------------------ 쓰기 */
@@ -952,7 +1370,7 @@ function writeDividends_(ss, list) {
     return [String(x.name || ''), num_(x.month) || 1, num_(x.expectedPer), conf, num_(x.qty), ex, pay, note, id];
   });
   /* 앱이 아직 모르는 자동 행(auto-)은 지우지 않고 뒤에 붙여 둡니다.
-     예전 앱이 저장해도 네이버에서 채운 배당 행이 사라지지 않습니다. */
+     예전 앱이 저장해도 자동으로 채운 배당 행이 사라지지 않습니다. */
   old.forEach(function(r){
     var nm = String(r[0] || '').trim();
     var id = String(r[8] || '').trim();
@@ -1012,7 +1430,11 @@ function writePrices_(ss, prices) {
     var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues();
     rows.forEach(function(r, i){
       var nm = String(r[0] || '').trim();
+      var raw = String(r[1] === null || r[1] === undefined ? '' : r[1]).trim();
+      var code = padCode6_(raw);
       if (nm) existing[nm] = { row: i + 2, code: r[1], formula: sh.getRange(i + 2, 3).getFormula() };
+      /* 숫자로 읽어 앞자리 0이 사라진 코드(3570)를 003570 으로 되살려 적습니다. */
+      if (nm && code && raw !== code) setCodeCell_(sh, i + 2, code);
     });
   }
   var nextRow = sh.getLastRow() + 1;
@@ -1024,6 +1446,8 @@ function writePrices_(ss, prices) {
       if (!e.formula) sh.getRange(e.row, 3).setValue(v);   // 수식이 없을 때만 숫자로 갱신
     } else {
       sh.getRange(nextRow, 1, 1, 3).setValues([[nm, '', v]]);
+      var found = lookupStock_(nm);
+      if (found.code) setCodeCell_(sh, nextRow, found.code);
       nextRow += 1;
     }
   });
