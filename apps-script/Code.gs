@@ -1242,10 +1242,25 @@ function cachePut_(k, o) {
  *   .../exec?action=diag
  * 시세 탭 종목 3개로 종목코드 표·야후·네이버를 차례로 시험하고 결과만 돌려 줍니다.
  */
+function probeUrl_(url) {
+  var t0 = Date.now();
+  try {
+    var res = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      headers: { 'User-Agent': BROWSER_UA }
+    });
+    return { code: res.getResponseCode(), len: (res.getContentText() || '').length, ms: Date.now() - t0 };
+  } catch (e) {
+    return { err: String(e), ms: Date.now() - t0 };
+  }
+}
+
 function diag_() {
   var ss = ss_();
   var names = tradeNames_(ss).slice(0, 3);
-  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString(), sources: {}, sample: [] };
+  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString(), sources: {}, rawProbe: {}, sample: [] };
+  out.rawProbe.krx = probeUrl_(KRX_CODES_URL);
+  out.rawProbe.yahoo = probeUrl_(YAHOO_HOSTS[0] + '/v8/finance/chart/005930.KS?range=1d&interval=1d');
   var t0 = Date.now();
   var idx = krxIndex_();
   out.sources.krx = { ok: idx.count > 0, count: idx.count, at: idx.at, ms: Date.now() - t0 };
@@ -1504,4 +1519,13 @@ function setupSheets() {
     sh.setColumnWidth(3, 120);
   }
   return '탭 준비 완료: ' + Object.keys(TABS).map(function(k){ return TABS[k]; }).join(', ');
+}
+
+/** 편집기에서 외부 연결 권한 확인·승인용 (실행 로그 확인) */
+function testFetch() {
+  var r1 = probeUrl_(KRX_CODES_URL);
+  var r2 = probeUrl_(YAHOO_HOSTS[0] + '/v8/finance/chart/005930.KS?range=1d&interval=1d');
+  var msg = 'krx=' + JSON.stringify(r1) + ' | yahoo=' + JSON.stringify(r2);
+  Logger.log(msg);
+  return msg;
 }
