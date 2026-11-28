@@ -178,7 +178,7 @@ python3 -m http.server 8791
 **`test/krx_codes_check.py` 통과** — 3,889종목(코스피 2,122·코스닥 1,767), 125.7KB, 코드 6자리·이름 중복 0,
 대표 종목 코드 일치, 앞자리 0 코드 포함. **`test/privacy_check.py`** 개인정보 0건.
 
-**`test/dividend_ui_check.py` 15/15 · `test/v2_check.py` 41/41 · `test/price_auto_check.py` 6/6 · `test/pwa_check.py` PASS**
+**`test/dividend_ui_check.py` 17/17**(한 종목 4개 달이 한 줄·월별 막대 3·6·9·12월로 렌더) **· `test/v2_check.py` 41/41 · `test/price_auto_check.py` 6/6 · `test/pwa_check.py` PASS**
 (390×844·1280 가로 넘침 0, 콘솔·pageerror 0).
 
 **실제 야후 파이낸스 응답으로 `Code.gs v1.4.0` 실행** — 보유 6종목 모두 현재가가 정확히 일치했고
@@ -187,7 +187,7 @@ python3 -m http.server 8791
 
 ## v2.1 검증 (2026-11-28, `test/dividend_ui_check.py` · `test/backend_sim.py`)
 
-로컬 서버 + Playwright/Chromium 으로 확인(`dividend_ui_check` 15/15, 390×844·1280):
+로컬 서버 + Playwright/Chromium 으로 확인(`dividend_ui_check`, v2.1 때 15/15 → 지금은 17/17, 390×844·1280):
 
 - `load` 로 받은 자동 배당 행이 배당 화면 합계·월별 막대·종목별 목록에 그대로 나오고 `자동` 배지 3개가 붙음
 - `prices` 응답의 `dividends` 를 합쳐 주당예상(361→380)·수량(20→25)·새 종목(SK텔레콤) 행이 즉시 반영됨

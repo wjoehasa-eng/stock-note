@@ -59,6 +59,12 @@ TRADES = [
 ]
 
 DIV_LOAD = [
+    {"id": "auto-005930-3", "name": "삼성전자", "month": 3, "expectedPer": 361, "confirmedPer": None,
+     "qty": 20, "exDate": "", "payDate": "", "note": ""},
+    {"id": "auto-005930-6", "name": "삼성전자", "month": 6, "expectedPer": 361, "confirmedPer": None,
+     "qty": 20, "exDate": "", "payDate": "", "note": ""},
+    {"id": "auto-005930-9", "name": "삼성전자", "month": 9, "expectedPer": 361, "confirmedPer": None,
+     "qty": 20, "exDate": "", "payDate": "", "note": ""},
     {"id": "auto-005930-12", "name": "삼성전자", "month": 12, "expectedPer": 361, "confirmedPer": None,
      "qty": 20, "exDate": "", "payDate": "", "note": ""},
     {"id": "auto-105560-12", "name": "KB금융", "month": 12, "expectedPer": 850, "confirmedPer": None,
@@ -69,6 +75,12 @@ DIV_LOAD = [
 
 # prices 응답 1: 삼성전자 주당예상 361→380, 수량 20→25, SK텔레콤 자동 행 새로 생김
 DIV_P1 = [
+    {"id": "auto-005930-3", "name": "삼성전자", "month": 3, "expectedPer": 361, "confirmedPer": None,
+     "qty": 25, "exDate": "", "payDate": "", "note": ""},
+    {"id": "auto-005930-6", "name": "삼성전자", "month": 6, "expectedPer": 361, "confirmedPer": None,
+     "qty": 25, "exDate": "", "payDate": "", "note": ""},
+    {"id": "auto-005930-9", "name": "삼성전자", "month": 9, "expectedPer": 361, "confirmedPer": None,
+     "qty": 25, "exDate": "", "payDate": "", "note": ""},
     {"id": "auto-005930-12", "name": "삼성전자", "month": 12, "expectedPer": 380, "confirmedPer": None,
      "qty": 25, "exDate": "", "payDate": "", "note": ""},
     {"id": "auto-105560-12", "name": "KB금융", "month": 12, "expectedPer": 850, "confirmedPer": None,
@@ -152,7 +164,7 @@ async def main():
         tot = await pg.inner_text("#divTotal")
         check("배당 화면 합계 = 서버 자동 배당", tot.replace(",", "").replace("원", "") == str(want), f"{tot} != {want}")
         auto_rows = [d for d in divs if str(d.get("id", "")).startswith("auto-")]
-        check("자동 행 3개 반영", len(auto_rows) == 3, divs)
+        check("자동 행 6개 반영(한 종목 여러 달 포함)", len(auto_rows) == 6, divs)
         sam = [d for d in divs if d.get("id") == "auto-005930-12"][0]
         check("주당예상·수량 자동 갱신", sam["expectedPer"] == 380 and sam["qty"] == 25, sam)
         manual = [d for d in divs if d.get("id") == "u-manual"][0]
@@ -160,6 +172,12 @@ async def main():
 
         badges = await pg.eval_on_selector_all("#divByStock .badge", "els=>els.map(e=>e.textContent)")
         check("종목별 목록에 '자동' 배지", badges.count("자동") == 3, badges)
+        by_stock = await pg.inner_text("#divByStock")
+        check("한 종목의 여러 달이 한 줄로", "3·6·9·12월 · 4회" in by_stock, by_stock[:160])
+        bars = await pg.evaluate(
+            "Array.from(document.querySelectorAll('#divBars .b')).filter(b=>b.classList.contains('has')).map(b=>b.dataset.month)"
+        )
+        check("월별 막대가 3·6·9·12월", sorted(bars, key=int) == ["3", "6", "9", "12"], bars)
         note = await pg.inner_text("#divAutoNote")
         check("자동 조회 안내 문구", "시세 자동" in note and "3종목" in note, note)
 
@@ -182,7 +200,7 @@ async def main():
         check("수동 [불러오기]가 action=refresh 호출", "refresh" in calls, calls)
         check("서버에서 정리된 자동 행을 기기에서도 삭제",
               not [d for d in after if d.get("id") == "auto-105560-12"], [d.get("id") for d in after])
-        check("자동 행 수 2개로 정리", len([d for d in after if str(d.get("id", "")).startswith("auto-")]) == 2, after)
+        check("자동 행 수 5개로 정리", len([d for d in after if str(d.get("id", "")).startswith("auto-")]) == 5, after)
         toast = await pg2.inner_text("#toast")
         check("반영 토스트", "반영" in toast or "같습니다" in toast, toast)
         ov2 = await pg2.evaluate("()=>{const d=document.documentElement;return d.scrollWidth-d.clientWidth;}")
