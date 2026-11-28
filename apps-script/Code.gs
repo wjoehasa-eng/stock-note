@@ -1,5 +1,5 @@
 /**
- * 주식노트 — 구글 시트 백엔드 (Google Apps Script) v1.3.0
+ * 주식노트 — 구글 시트 백엔드 (Google Apps Script) v1.5.0
  * ==========================================================
  * 쓰는 법 (한 번만, 약 5분)
  *  1. 구글 드라이브에서 새 스프레드시트를 만듭니다. (예: 「내 주식노트 데이터」)
@@ -25,6 +25,8 @@
  *                  ID 열이 i1-로 시작하면 '매수 총액을 순수 원금에 포함', i0-이면 미포함입니다.
  *                    (이 접두어는 앱이 원금 포함 여부를 되살리려고 붙이는 표식이고, 일반 매매 ID에는 없습니다.)
  *  · 배당공시  : 종목명 | 월 | 주당예상 | 주당확정 | 수량 | 배당기준일 | 지급일 | 메모 | ID
+ *                월 = **실제 통장에 들어오는 달(수령월)** — 배당락일(3·6·9·12월)이 아니라 지급월입니다.
+ *                     예) 결산배당(기준 12-31, 주총 3월 말) → 4월 / 1분기(기준 3-31) → 5월
  *                주당확정이 비어 있으면 '아직 공시 전'으로 보고 예상치를 씁니다.
  *                ID가 `auto-` 로 시작하는 행은 시세·배당 자동화가 채운 행입니다
  *                (주당예상·월·수량 자동 관리). 직접 넣은 행은 ID가 auto- 로 시작하지 않습니다.
@@ -34,7 +36,7 @@
  *  · 설정      : 항목 | 값 | 비고
  *  · 시세      : 종목명 | 종목코드 | 현재가 | 갱신시각      (선택 · GOOGLEFINANCE 용)
  *
- * ── 시세·배당 자동화 (v1.4.0) ──────────────────────────────────
+ * ── 시세·배당 자동화 (v1.5.0) ──────────────────────────────────
  *  구글 앱스 스크립트 서버 IP 를 네이버 금융(m.stock.naver.com)이 막는 경우가 있어,
  *  v1.4.0 부터는 야후 파이낸스 차트 API 를 1순위로 쓰고 네이버 금융은 보조로만 씁니다.
  *  저장(save)과 시세 조회(prices·refresh) 요청마다 아래 순서로 움직입니다.
@@ -50,8 +52,15 @@
  *      · 야후 차트 API 의 배당 이벤트(range=2y&interval=1mo&events=div)를 읽어
  *        최근 2년 사이에 실제로 지급된 달마다(달마다 가장 최근 금액) 자동 행을 만듭니다.
  *        예) 분기배당 3·6·9·12월 → 4행, 연 1회 12월 → 1행, 인화정공 9월·12월 → 2행
+ *      · v1.5.0 부터 그 달은 **배당락일이 아니라 실제 수령월**입니다. 네이버 금융 공시
+ *        (현금ㆍ현물배당 결정, 폐쇄 공시 제외)의 `6. 배당기준일`·`7. 배당금지급 예정일자`·
+ *        `9. 주주총회 예정일자`·`10. 이사회결의일`을 읽어 수령월을 정합니다.
+ *          ① 지급 예정일자가 있으면 그 달          ② 주총 예정일 + 21일의 달
+ *          ③ 이사회결의일 + 15일의 달              ④ 공시가 없으면 표준 규칙 12→4·3→5·6→8·9→11
+ *        예) SNT모티브 1분기(기준 3-31, 이사회 5-12) → 5월 수령, 결산(기준 12-31, 주총 2-27) → 3월 수령
  *      · 주당예상 = 그 달의 주당배당금, 수량 = 매매기록에서 계산한 보유 수량(사고팔면 자동으로 따라감)
- *      · 자동 행의 ID = `auto-{종목코드}-{월}` · 6시간 캐시(배당은 자주 바뀌지 않음)
+ *      · 자동 행의 ID = `auto-{종목코드}-{수령월}` · 6시간 캐시(배당은 자주 바뀌지 않음)
+ *      · v1.4.0 이 만들던 배당락월 행(auto-{코드}-12 등)은 다음 갱신 때 새 수령월 행으로 바뀝니다.
  *      · 야후가 응답하지 못하거나 배당 기록이 없으면 네이버 금융의 최근 DPS·결산월로 대신하고,
  *        이미 달별 행이 있으면 그 행을 그대로 두고 수량만 맞춥니다.
  *  · 자동 행은 주당예상·수량만 관리합니다. 사용자가 직접 채운 주당확정·배당기준일·지급일·메모와
@@ -77,8 +86,9 @@
  *                                     sources:{yahoo,naver-poll,naver,cached},
  *                                     dividends:[{id,name,month,expectedPer,confirmedPer,qty,exDate,payDate,note}],
  *                                     divAdded, divUpdated, divRemoved, divFailed }
+ *                                   · month 는 배당락월이 아니라 실제 수령월입니다(v1.5.0).
  *  ?action=refresh                  action=prices 와 같습니다(이름만 다름)
- *  ?action=diag                     외부 소스(종목코드 표·야후·네이버)가 이 스크립트에서 열리는지 자가 진단
+ *  ?action=diag                     외부 소스(종목코드 표·야후·네이버·공시)가 이 스크립트에서 열리는지 자가 진단
  *  ?action=save  (POST, JSON)       화면 상태 전체를 시트에 한 번에 저장 → 저장 뒤 시세도 같이 갱신
  *  ?callback=함수이름               JSONP 로 감싸서 응답
  *
@@ -94,7 +104,7 @@
 /** 스프레드시트 ID. 시트에 붙인(컨테이너 바인딩) 스크립트라면 비워 두세요. */
 var SHEET_ID = '';
 
-var BACKEND_VERSION = '1.4.0';
+var BACKEND_VERSION = '1.5.0';
 
 var TABS = {
   trades: '매매기록',
@@ -391,6 +401,10 @@ var DIV_FAIL_CACHE_SEC = 600;     /* 실패는 10분만 기억해 다음 요청�
 var KRX_CACHE_SEC = 21600;
 var SYM_CACHE_SEC = 21600;
 var DIV_WINDOW_MONTHS = 24;       /* 배당월 계산 창 — 최근 2년(야후 range=2y)에 실제 지급된 배당을 봅니다 */
+var DISC_CACHE_SEC = 21600;       /* 네이버 공시(수령월)는 자주 바뀌지 않습니다 — 6시간 캐시 */
+var DISC_FAIL_CACHE_SEC = 600;    /* 공시 조회 실패는 10분만 기억 */
+var DISC_LOOKBACK = 5;            /* 최근 배당 결정 공시 5건까지 본문을 읽어 수령월을 맞춥니다 */
+var DISC_BUDGET_MS = 3500;        /* 종목 하나의 공시 조회에 쓰는 시간 상한(실행 시간 30초 보호) */
 var MAX_AUTO_DIV = 40;            /* 자동 배당 행 대상 종목 수 상한(실행 시간 30초 보호) */
 var PRICE_BUDGET_MS = 20000;
 var KST_MS = 9 * 60 * 60 * 1000;
@@ -829,6 +843,193 @@ function quotePrice_(code, sym) {
   return { price: 0, source: '' };
 }
 
+/* ------------------------------------------------------------------ 네이버 공시 → 실제 수령월 (v1.5.0) */
+
+/**
+ * 네이버 금융 공시 목록 (m.stock.naver.com). 실패하면 null.
+ * 한 건 = { itemCode, disclosureId, title, datetime, author }
+ */
+function naverDisclosureList_(code) {
+  code = padCode6_(code);
+  if (!code) return null;
+  var j = naverJson_('https://m.stock.naver.com/api/stock/' + encodeURIComponent(code) + '/disclosure?pageSize=40&page=1');
+  return Array.isArray(j) ? j : null;
+}
+
+/**
+ * 공시 본문(HTML 표) → 줄마다 칸 배열.
+ *   <td><span>6. 배당기준일</span></td><td><span>2025-12-31</span></td>
+ *   → [['6. 배당기준일', '2025-12-31'], ...]
+ */
+function discRows_(html) {
+  var s = String(html || '');
+  s = s.replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ');
+  s = s.replace(/<\s*\/\s*(td|th)\s*>/gi, '\u0001');
+  s = s.replace(/<\s*\/\s*tr\s*>/gi, '\u0002');
+  s = s.replace(/<[^>]*>/g, '');
+  s = s.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+       .replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&amp;/gi, '&');
+  return s.split('\u0002').map(function (row) {
+    return row.split('\u0001').map(function (c) { return String(c).replace(/\s+/g, ' ').trim(); });
+  });
+}
+
+/** '2025-12-31' · '2025.12.31' · '-' → 'YYYY-MM-DD' (날짜가 아니면 '') */
+function discDate_(v) {
+  var m = String(v || '').match(/(\d{4}\s*[.\-\/년]\s*\d{1,2}\s*[.\-\/월]\s*\d{1,2})/);
+  if (!m) return '';
+  var p = m[1].match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  if (!p) return '';
+  var mo = Number(p[2]), d = Number(p[3]);
+  if (!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return '';
+  return p[1] + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+
+/** 'YYYY-MM-DD' + n일 → 'YYYY-MM-DD' (한국 시간과 무관하게 UTC 로 계산) */
+function addDaysStr_(ds, n) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ds || ''));
+  if (!m) return '';
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + num_(n)));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+/** 'YYYY-MM-DD' → 월(1~12). 아니면 0 */
+function monthOfDate_(ds) {
+  var m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(ds || ''));
+  if (!m) return 0;
+  var mo = Number(m[2]);
+  return (mo >= 1 && mo <= 12) ? mo : 0;
+}
+
+/**
+ * 배당 결정 공시 본문 → { basis, pay, agm, board }
+ *   6. 배당기준일 / 7. 배당금지급 예정일자 / 9. 주주총회 예정일자 / 10. 이사회결의일(결정일)
+ * '(정정)현금ㆍ현물배당 결정' 처럼 표가 두 번 나오면 뒤에 나오는(정정된) 값이 이깁니다.
+ */
+function discFields_(html) {
+  var raw = {};
+  discRows_(html).forEach(function (row) {
+    if (!row || row.length < 2) return;
+    var label = String(row[0] || '').replace(/\s+/g, '');
+    var val = '';
+    for (var i = row.length - 1; i >= 1; i--) { if (row[i]) { val = row[i]; break; } }
+    if (/^6\.배당기준일/.test(label)) raw.basis = val;
+    else if (/^7\.배당금지급예정일자/.test(label)) raw.pay = val;
+    else if (/^9\.주주총회예정일자/.test(label)) raw.agm = val;
+    else if (/^10\.이사회결의일/.test(label)) raw.board = val;
+  });
+  return { basis: discDate_(raw.basis), pay: discDate_(raw.pay), agm: discDate_(raw.agm), board: discDate_(raw.board) };
+}
+
+/**
+ * 배당 한 건의 **실제 수령월**.
+ *   ① 7. 배당금지급 예정일자가 있으면 그 달
+ *   ② 9. 주주총회 예정일자 + 21일의 달 (2월 말 주총 → 3월, 3월 주총 → 4월)
+ *   ③ 10. 이사회결의일 + 15일의 달 (5월 중순 → 5월, 8월 중순 → 8월, 11월 중순 → 11월)
+ * 모르면 0.
+ */
+function discPayMonth_(f) {
+  if (!f) return 0;
+  var m = monthOfDate_(f.pay);
+  if (m) return m;
+  m = monthOfDate_(addDaysStr_(f.agm, 21));
+  if (m) return m;
+  m = monthOfDate_(addDaysStr_(f.board, 15));
+  if (m) return m;
+  return 0;
+}
+
+/**
+ * 공시를 못 읽었을 때 쓰는 표준 한국주식 폴백: 12→4, 3→5, 6→8, 9→11, 그 외는 +2개월.
+ * (배당기준일 이·삼개월 뒤에 통장에 들어오는 것이 보통입니다)
+ */
+function fallbackPayMonth_(m) {
+  m = Math.round(num_(m));
+  if (m === 12) return 4;
+  if (m === 3) return 5;
+  if (m === 6) return 8;
+  if (m === 9) return 11;
+  if (!(m >= 1 && m <= 12)) return 0;
+  return ((m - 1 + 2) % 12) + 1;
+}
+
+/**
+ * 종목코드 → { 기준월: { pay: 수령월, basis: 배당기준일, payDate, agm, board } }
+ * 네이버 공시의 '현금ㆍ현물배당 결정'(폐쇄 공시 제외) 최근 5건을 읽어 기준일의 월로 키잉합니다.
+ * 공시가 없으면 {}, 목록을 못 받으면 null. 6시간 캐시(실패 10분).
+ */
+function naverDividendPayMap_(code, opt) {
+  code = padCode6_(code);
+  if (!code) return null;
+  opt = opt || {};
+  var key = 'ndiv:' + code;
+  var hit = cacheRead_(key, '');
+  if (hit) {
+    try {
+      var c = JSON.parse(hit);
+      if (c && typeof c.ok === 'boolean') return c.ok ? (c.map || {}) : null;
+    } catch (e) {}
+  }
+  var list = naverDisclosureList_(code);
+  if (!list) {
+    cacheWrite_(key, JSON.stringify({ ok: false, at: new Date().toISOString() }), DISC_FAIL_CACHE_SEC);
+    return null;
+  }
+  var decisions = list.filter(function (x) {
+    var t = String((x && x.title) || '');
+    return t.indexOf('배당') >= 0 && t.indexOf('결정') >= 0 && t.indexOf('폐쇄') < 0;
+  }).slice(0, DISC_LOOKBACK);
+
+  var map = {}, got = 0, start = Date.now();
+  for (var i = 0; i < decisions.length; i++) {
+    if (Date.now() - start > DISC_BUDGET_MS) break;
+    if (opt.deadline && Date.now() > opt.deadline) break;
+    var id = decisions[i] && decisions[i].disclosureId;
+    if (!id) continue;
+    var j = naverJson_('https://m.stock.naver.com/api/stock/' + encodeURIComponent(code) + '/disclosure/' + encodeURIComponent(id));
+    var f = discFields_(((j || {}).disclosure || {}).contents);
+    var bm = monthOfDate_(f.basis);
+    if (!bm) continue;
+    var pay = discPayMonth_(f);
+    if (!pay) continue;
+    var prev = map[bm];
+    if (prev && String(prev.basis) >= f.basis) continue;   /* 같은 기준월이면 더 최근 기준일을 씁니다 */
+    map[bm] = { pay: pay, basis: f.basis, payDate: f.pay, agm: f.agm, board: f.board };
+    got += 1;
+  }
+  cacheWrite_(key, JSON.stringify({ ok: true, map: map, at: new Date().toISOString(), decisions: decisions.length, got: got }), DISC_CACHE_SEC);
+  return map;
+}
+
+/**
+ * 야후 배당 달 표(배당락월 키) → 실제 수령월 달 표.
+ *   { 12: {per,date}, 3: {...}, 6: {...} }  →  { 4: {per,date,from:[12]}, 5:{...}, 8:{...} }
+ * 같은 수령월로 모이는 배당이 있으면 금액을 더합니다.
+ * 돌려주기: { pay: 수령월표, shift: {기준월: 수령월}, basis: [기준월…], used: 공시를 쓴 건수 }
+ */
+function payMonthMap_(months, disc) {
+  var pay = {}, shift = {}, basis = [], used = 0;
+  Object.keys(months || {}).forEach(function (k) {
+    var m = Number(k);
+    if (!(m >= 1 && m <= 12)) return;
+    var hit = disc && disc[m];
+    var target = (hit && hit.pay) ? hit.pay : fallbackPayMonth_(m);
+    if (!target) return;
+    shift[m] = target;
+    basis.push(m);
+    if (hit && hit.pay) used += 1;
+    var cur = pay[target];
+    if (cur) {
+      cur.per += num_(months[m].per);
+      cur.from.push(m);
+    } else {
+      pay[target] = { per: num_(months[m].per), date: months[m].date || '', from: [m], src: (hit && hit.pay) ? 'disclosure' : 'fallback' };
+    }
+  });
+  Object.keys(pay).forEach(function (p) { pay[p].per = Math.round(pay[p].per * 100) / 100; });
+  return { pay: pay, shift: shift, basis: basis.sort(function (a, b) { return a - b; }), used: used };
+}
+
 /* ------------------------------------------------------------------ 배당공시 (야후 파이낸스 → 네이버 금융) */
 
 /**
@@ -910,7 +1111,7 @@ function holdingsQty_(ss) {
 
 /**
  * 배당공시 탭을 지금 보유 종목에 맞춰 자동으로 채우고 고칩니다.
- *  · 보유 수량 > 0 인 종목마다, 실제로 배당을 지급한 달마다 자동 행 1개(id = auto-{코드}-{월})를 유지
+ *  · 보유 수량 > 0 인 종목마다, 실제로 배당을 받는 달(수령월)마다 자동 행 1개(id = auto-{코드}-{수령월})을 유지
  *      예) 분기배당(3·6·9·12월) → 4행, 연 1회(12월) → 1행, 인화정공(9·12월) → 2행
  *  · 주당예상 = 야후 파이낸스에 기록된 그 달의 주당배당금, 수량 = 보유 수량
  *  · 야후가 응답하지 못하면 네이버 금융의 최근 DPS·결산월로 대신하고, 그것도 안 되면 기존 행을 그대로 둡니다.
@@ -982,6 +1183,8 @@ function refreshDividends_(ss, codes, opt) {
     var sym = code ? symFor_(code) : '';
     var months = sym ? yahooDivMonthsCached_(sym) : null;
     var source = 'yahoo';
+    /* v1.5.0 — 배당락월을 실제 수령월로 바꿀 공시 맵 (기준월 → 수령월) */
+    var disc = code ? naverDividendPayMap_(code, opt) : null;
 
     if (!months || !Object.keys(months).length) {
       /* 야후가 응답하지 못했거나 배당 이벤트가 없음 — 네이버 금융으로 교차 확인합니다. */
@@ -1007,11 +1210,24 @@ function refreshDividends_(ss, codes, opt) {
       }
     }
 
-    /* 달별로 사용자가 채운 값은 이어받습니다. */
+    /* v1.5.0 — 3·6·9·12월(배당락월)을 실제 통장에 들어오는 달(4·5·8·11월 등)로 옮깁니다. */
+    var shift = {}, fromBasis = [];
+    if (months && Object.keys(months).length) {
+      var pm = payMonthMap_(months, disc);
+      months = pm.pay;
+      shift = pm.shift || {};
+      fromBasis = pm.basis || [];
+      if (pm.used) source = source + '+disclosure';
+    }
+
+    /* 달별로 사용자가 채운 값은 이어받습니다.
+       v1.4.0 이 만들던 배당락월 행(auto-{코드}-12)을 수령월 행으로 옮길 때도 값을 잃지 않습니다. */
     var carry = {};
     prev.forEach(function (p) {
       var m = num_(p.month) || 1;
-      var c = carry[m] || (carry[m] = emptyCarry());
+      var key = m;
+      if (!months[m] && shift[m]) key = shift[m];
+      var c = carry[key] || (carry[key] = emptyCarry());
       if (c.confirmedPer === null && p.confirmedPer !== null) c.confirmedPer = p.confirmedPer;
       if (!c.exDate && p.exDate) c.exDate = p.exDate;
       if (!c.payDate && p.payDate) c.payDate = p.payDate;
@@ -1021,6 +1237,7 @@ function refreshDividends_(ss, codes, opt) {
     var monthList = Object.keys(months).map(Number).filter(function (m) { return m >= 1 && m <= 12; })
       .sort(function (a, b) { return a - b; });
     var made = [];
+    var madeMonths = {};
     monthList.forEach(function (m) {
       if (userHas(name, m)) {
         /* 같은 종목·같은 달을 사용자가 직접 넣었으면 자동 행은 만들지 않습니다(이중 계산 방지). */
@@ -1031,6 +1248,7 @@ function refreshDividends_(ss, codes, opt) {
         return;
       }
       var c = carry[m] || emptyCarry();
+      madeMonths[m] = 1;
       made.push({
         name: name, month: m, expectedPer: months[m].per, confirmedPer: c.confirmedPer,
         qty: qty, exDate: c.exDate, payDate: c.payDate, note: c.note,
@@ -1049,13 +1267,20 @@ function refreshDividends_(ss, codes, opt) {
     prev.forEach(function (p) {
       if (taken[p.id]) return;
       taken[p.id] = 1;
+      var om = num_(p.month) || 1;
+      var to = (!months[om] && shift[om]) ? shift[om] : 0;
+      /* v1.4.0 의 배당락월 행을 수령월 행으로 옮긴 경우 — 값을 옮겨 담았으니 옛 행은 지웁니다 */
+      if (to && madeMonths[to]) { removed += 1; return; }
       if (hasUserContent(p)) { p.qty = 0; kept += 1; out.push(p); }
       else removed += 1;
     });
 
     var dps = 0;
     monthList.forEach(function (m) { dps += num_(months[m].per); });
-    items.push({ name: name, code: code, ok: true, source: source, dps: Math.round(dps * 100) / 100, months: monthList, qty: qty });
+    items.push({
+      name: name, code: code, ok: true, source: source, dps: Math.round(dps * 100) / 100,
+      months: monthList, payMonths: monthList, basisMonths: fromBasis, qty: qty
+    });
   });
 
   /* 보유하지 않게 된 종목의 자동 행 — 사용자가 채운 값이 없으면 정리 */
@@ -1272,6 +1497,8 @@ function diag_() {
   out.sources.naverPoll = { ok: naverPollPrice_('005930') > 0, ms: Date.now() - t0 };
   t0 = Date.now();
   out.sources.naverBasic = { ok: naverPrice_('005930') > 0, ms: Date.now() - t0 };
+  t0 = Date.now();
+  out.sources.naverDisclosure = { ok: naverDisclosureList_('005930') !== null, ms: Date.now() - t0 };
   names.forEach(function (n) {
     var s = lookupStock_(n);
     var rec = { name: n, code: s.code, market: s.market };
@@ -1281,6 +1508,11 @@ function diag_() {
       rec.price = sym ? yahooPrice_(sym) : 0;
       var months = sym ? yahooDividendMonths_(sym) : null;
       rec.divMonths = months ? Object.keys(months).map(Number).sort(function (a, b) { return a - b; }) : null;
+      /* v1.5.0 — 배당락월(divMonths) → 실제 수령월(payMonths) 변환 결과를 함께 보여 줍니다. */
+      var disc = naverDividendPayMap_(s.code);
+      var pm = months ? payMonthMap_(months, disc) : null;
+      rec.payMonths = (pm && Object.keys(pm.pay).length) ? Object.keys(pm.pay).map(Number).sort(function (a, b) { return a - b; }) : null;
+      rec.divSource = pm ? (pm.used ? 'disclosure' : 'fallback') : '';
     }
     out.sample.push(rec);
   });
