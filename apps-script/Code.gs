@@ -380,7 +380,6 @@ function readCurve_(ss) {
 
 /* ------------------------------------------------------------------ 시세·배당 소스 (야후 파이낸스 + 네이버 금융) */
 
-var NAVER_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15';
 var BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 /** 종목명 → 종목코드·시장 표. GitHub Pages 정적 파일(개인정보 없음). */
 var KRX_CODES_URL = 'https://wjoehasa-eng.github.io/stock-note/krx-codes.json';
