@@ -211,9 +211,9 @@ async def main():
         # ---------- PWA · 시세 자동
         check("매니페스트 링크", await pg.eval_on_selector("link[rel=manifest]", "e=>e.getAttribute('href')") == "./manifest.webmanifest")
         sw = await pg.evaluate("(async()=>{const r=await fetch('./sw.js');const t=await r.text();return t.match(/CACHE = '([^']+)'/)[1];})()")
-        check("서비스 워커 캐시 v4 이상", sw.replace("stock-note-v", "") >= "4" or "v4" in sw, sw)
+        check("서비스 워커 캐시 v9 이상", int(sw.replace("stock-note-v", "") or 0) >= 9, sw)
         ver = await pg.inner_text(".brand .ver")
-        check("버전 표시 v2.2", ver.strip() == "v2.2", ver)
+        check("버전 표시 v2.3", ver.strip() == "v2.3", ver)
 
         check("콘솔 에러 0", not errs, errs)
         await browser.close()
