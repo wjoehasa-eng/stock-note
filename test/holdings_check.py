@@ -6,7 +6,8 @@ import asyncio, threading, functools, re, json
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.async_api import async_playwright
 
-ROOT = "/workspace/work/stock-note"
+import os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 8805
 OUT = "/workspace/downloads/stock-note-v1"
 
