@@ -37,6 +37,9 @@
         ③ 막대를 '확정(진한 파랑)'과 '예상(연한 빗금)'으로 쌓아 그립니다(범례 포함).
         ④ 아래로 당겨 새로고침·시트 동기화를 해도 보던 탭과 배당 화면 상태(해·실수령액)를 그대로 유지합니다.
     배당 달은 Code.gs v1.5.0 이 네이버 공시로 정한 '실제 수령월'입니다.
+  · v2.3.1: 매도 수량 안전장치 — 보유 수량보다 많은 매도를 저장하지 않고,
+         이미 잘못 들어간 기록도 예수금·총자산·수익률·매도 복기에서 보유분까지만 셈합니다.
+         매도 입력 중에는 '보유 N주'를 라벨에 함께 보여 주고, 잘못된 기록은 매매 카드에 안내합니다.
 -->
 <html lang="ko" data-theme="light">
 <head>
@@ -717,7 +720,7 @@ select.inp{appearance:none;-webkit-appearance:none;font-weight:700;background-im
 <body>
 <header class="topbar" id="topbar">
   <div class="wrap tbinner">
-    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span><span>주식노트</span><span class="ver">v2.3</span></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span><span>주식노트</span><span class="ver">v2.3.1</span></div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="home" class="on">홈</button>
       <button data-view="trades">매매 기록</button>
@@ -975,7 +978,7 @@ select.inp{appearance:none;-webkit-appearance:none;font-weight:700;background-im
 
 /* ========================================================== 상수 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
-var APP_VERSION = '2.3.0';
+var APP_VERSION = '2.3.1';
 
 /* v2.0 — 산 이유와 판 이유를 나눕니다. 옛 태그는 'LEGACY'로 남겨 지우지 않고 그대로 보여 줍니다. */
 var BUY_REASONS = [
@@ -1305,18 +1308,43 @@ function loadStored(){
 }
 
 /* ========================================================== 계산 */
+/* 매매를 되짚는 순서: 기존 보유(초기보유) → 날짜 → 입력한 순서.
+   같은 날짜면 먼저 넣은 기록이 먼저입니다. 계산과 매도 수량 검증이 같은 순서로 세도록
+   정렬을 한 곳(sortTrades)에 모읍니다. */
+function sortTrades(list){
+  return list.map(function(t, i){ return { t:t, i:i }; }).sort(function(a, b){
+    /* 기존 보유는 가장 먼저 쌓아 둡니다(이미 들고 있던 주식이므로 어떤 매도든 수량이 맞습니다). */
+    var ai = a.t.side === 'init' ? 0 : 1, bi = b.t.side === 'init' ? 0 : 1;
+    if (ai !== bi) return ai - bi;
+    if (a.t.date !== b.t.date) return a.t.date < b.t.date ? -1 : 1;
+    return a.i - b.i;
+  }).map(function(x){ return x.t; });
+}
+
+/* 이 매매를 저장했다면, 그 매매 '직전'까지 그 종목을 몇 주 들고 있었는지.
+   나중에 있는 매수는 세지 않고(그때는 아직 안 샀으니까), 수정 중인 건은 빼고 셉니다. */
+function heldQtyBefore(rec){
+  var all = state.data.trades.filter(function(t){ return !rec.id || t.id !== rec.id; });
+  all.push(rec);
+  var lots = {};
+  var sorted = sortTrades(all);
+  for (var i = 0; i < sorted.length; i++){
+    var t = sorted[i];
+    if (t === rec) break;
+    var q = num(t.qty);
+    if (t.side === 'init' || t.side === 'buy'){
+      lots[t.name] = (lots[t.name] || 0) + q;
+    } else if (t.side === 'sell'){
+      lots[t.name] = Math.max(0, (lots[t.name] || 0) - q);
+    }
+  }
+  return lots[rec.name] || 0;
+}
+
 function compute(){
   var d = state.data;
   var s = d.settings;
-  var trades = d.trades.slice().sort(function(a,b){
-    /* 기존 보유(초기보유)는 가장 먼저 쌓아 두어(이미 들고 있던 주식이므로) 어떤 매도든 수량이 맞습니다.
-       단, 매도는 기록된 매수 lot을 먼저 소진하고 기존 보유 lot은 그다음에 씁니다 —
-       그래서 이미 쌓인 태그·분위기 성과가 소급해서 바뀌지 않습니다. */
-    var ai = a.side === 'init' ? 0 : 1, bi = b.side === 'init' ? 0 : 1;
-    if (ai !== bi) return ai - bi;
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    return 0;
-  });
+  var trades = sortTrades(d.trades);
   var principalBase = num(s.principal);
   var initPrincipal = 0;
   var principal = principalBase;
@@ -1329,6 +1357,7 @@ function compute(){
   var moodBuys = { '공포':0, '보통':0, '과열':0 };
   var lastPrice = {};
   var realizedRows = [];
+  var overSell = {};          // 매도 수량이 보유 수량을 넘은 기록 — {id: {qty, held}}
 
   function addStat(bucket, key, pnl, cost){
     if (!bucket[key]) bucket[key] = { n:0, wins:0, pnl:0, cost:0 };
@@ -1351,8 +1380,14 @@ function compute(){
       lastPrice[t.name] = price;
       moodBuys[t.mood] = (moodBuys[t.mood] || 0) + 1;
     } else if (t.side === 'sell'){
-      cash += amt;
-      var left = qty, arr = lots[t.name] || [];
+      var arr = lots[t.name] || [];
+      var heldAt = arr.reduce(function(a, l){ return a + l.qty; }, 0);
+      /* 방어: 들고 있는 수량보다 많은 매도는 보유분까지만 돈으로 잡습니다.
+         기록이 잘못 들어와도 예수금·총자산·수익률이 부풀지 않게. */
+      var effQty = Math.min(qty, heldAt);
+      if (qty > heldAt + 0.0001) overSell[t.id] = { qty: qty, held: heldAt };
+      cash += effQty * price;
+      var left = effQty;
       /* FIFO: 기록된 매수 lot 먼저, 기존 보유(초기보유) lot은 그다음 */
       var seq = arr.filter(function(l){ return !l.init; }).concat(arr.filter(function(l){ return l.init; }));
       seq.forEach(function(lot){
@@ -1427,7 +1462,7 @@ function compute(){
     assets: assets, profit: profit, rate: rate, realized: realized, divCash: divCash,
     tagStat: tagStat, moodStat: moodStat, moodBuys: moodBuys, curve: curve,
     peak: peak, mdd: mdd, top: top, conc: conc, realizedRows: realizedRows,
-    priceMap: priceMap, priceEst: priceEst,
+    priceMap: priceMap, priceEst: priceEst, overSell: overSell,
     tradeCount: d.trades.length
   };
 }
@@ -1626,13 +1661,16 @@ function computeSellReview(c){
     if (t.side !== 'sell') return;
     var sellPx = num(t.price), qty = num(t.qty);
     var cur = c.priceMap[t.name];
+    var ov = c.overSell && c.overSell[t.id];
+    /* 보유보다 많게 적힌 매도는 들고 있던 만큼만 복기합니다(나머지는 판 적이 없으니까). */
+    var effQty = ov ? Math.min(qty, ov.held) : qty;
     var row = {
-      id:t.id, date:t.date, name:t.name, qty:qty, sellPx:sellPx, amount:qty*sellPx,
+      id:t.id, date:t.date, name:t.name, qty:qty, sellPx:sellPx, amount:effQty*sellPx,
       reasons:(t.reasons || []).slice(), cur:(cur > 0 ? cur : null),
-      est: !!c.priceEst[t.name], diff:0, pct:0, good:null, amt:0
+      est: !!c.priceEst[t.name], diff:0, pct:0, good:null, amt:0, over: !!ov
     };
     if (row.cur != null && sellPx > 0){
-      row.diff = (row.cur - sellPx) * qty;
+      row.diff = (row.cur - sellPx) * effQty;
       row.pct = (row.cur - sellPx) / sellPx * 100;
       row.good = row.diff <= 0;
       row.amt = Math.abs(row.diff);
@@ -1684,7 +1722,9 @@ function computeNameStats(name, c){
       inAmt += amt; buyQty += num(t.qty);
       if (t.side === 'buy') buyCount += 1;
     } else if (t.side === 'sell'){
-      sellAmt += amt; sellQty += num(t.qty); sellCount += 1;
+      var ov = c.overSell && c.overSell[t.id];
+      var soldQty = ov ? Math.min(num(t.qty), ov.held) : num(t.qty);   /* 보유분까지만 돈으로 잡음 */
+      sellAmt += soldQty * num(t.price); sellQty += num(t.qty); sellCount += 1;
     } else {
       divAmt += amt;
     }
@@ -1983,6 +2023,10 @@ function renderTrades(c){
         (realRow != null ? '<span class="tc-qty num ' + (realRow > 0 ? 'up' : (realRow < 0 ? 'down' : '')) + '">실현 ' + signedWon(realRow) + '</span>' : '') + '</div>' +
       (t.reasons.length ? '<div class="tc-tags">' + t.reasons.map(function(r){ return '<span class="tag mini' + (reasonSideOf(r) === 'legacy' ? ' legacy' : '') + '">' + esc(r) + '</span>'; }).join('') + '</div>' : '') +
       (t.side === 'sell' ? sellBadgeHTML(revById[t.id] || { cur:null }) : '') +
+      (t.side === 'sell' && c.overSell[t.id]
+        ? '<div class="vbadge bad">보유 ' + fmt(c.overSell[t.id].held) + '주보다 많은 ' + fmt(c.overSell[t.id].qty) +
+          '주로 기록돼 있어요. 계산은 보유 ' + fmt(c.overSell[t.id].held) + '주까지만 반영합니다 — 수량을 고쳐 주세요.</div>'
+        : '') +
       '<div class="tc-foot"><span class="mood ' + (MOOD_CLASS[t.mood] || '') + '">' + esc(t.mood) + '</span><span>' + esc(t.horizon) + '</span>' +
         (t.rule ? '<span class="rule">· ' + esc(t.rule) + '</span>' : '') + '</div>' +
     '</div>';
@@ -2529,9 +2573,21 @@ function openTradeSheet(id){
     toast('「' + v + '」 태그를 넣었습니다.');
   }
 
+  function syncQtyLabel(){
+    var isDiv = draft.side === 'div';
+    var lbl = $('#lblQty');
+    if (isDiv){ lbl.textContent = '수량(보유 주수)'; return; }
+    if (draft.side === 'sell'){
+      var nm = $('#fName').value.trim();
+      var held = nm ? heldQtyBefore({ id:draft.id, date:($('#fDate').value || todayISO()), name:nm, side:'sell', qty:0 }) : 0;
+      lbl.textContent = '수량(주) · 보유 ' + fmt(held) + '주';
+      return;
+    }
+    lbl.textContent = '수량(주)';
+  }
   function syncLabels(){
     var isDiv = draft.side === 'div';
-    $('#lblQty').textContent = isDiv ? '수량(보유 주수)' : '수량(주)';
+    syncQtyLabel();
     $('#lblPrice').textContent = isDiv ? '주당 배당금(원)' : '단가(원)';
     $('#amtLabel').textContent = isDiv ? '배당금 합계' : '거래 금액';
     $('#fundField').style.display = (draft.side === 'buy') ? '' : 'none';
@@ -2550,6 +2606,7 @@ function openTradeSheet(id){
       draft.side = b.getAttribute('data-side');
       $$('#segSide button').forEach(function(x){ x.classList.toggle('on', x === b); });
       syncLabels();
+      syncAmt();
     };
   });
   $$('#segFund button').forEach(function(b){
@@ -2580,6 +2637,10 @@ function openTradeSheet(id){
     if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); addCustomReason(); }
   };
   qtyEl.oninput = syncAmt; priceEl.oninput = syncAmt;
+  /* 매도에서 지금 몇 주를 들고 있는지 바로 보이도록 — 종목·날짜를 바꾸면 다시 셈 */
+  $('#fName').oninput = function(){ if (draft.side === 'sell') syncQtyLabel(); };
+  $('#fName').onchange = function(){ if (draft.side === 'sell') syncQtyLabel(); };
+  $('#fDate').onchange = function(){ if (draft.side === 'sell') syncQtyLabel(); };
   renderReasonChips();
 
   $('#btnSaveTrade').onclick = function(){
@@ -2597,6 +2658,17 @@ function openTradeSheet(id){
       reasons: draft.reasons.slice(), mood: draft.mood, horizon: draft.horizon,
       rule: $('#fRule').value.trim(), memo: $('#fMemo').value.trim()
     };
+    /* 매도는 들고 있는 수량 안에서만 — 넘게 적으면 예수금·총자산이 부풀어서 저장을 막습니다. */
+    if (draft.side === 'sell'){
+      var heldQty = heldQtyBefore(rec);
+      if (qty > heldQty + 0.0001){
+        var warn = '보유 수량(' + fmt(heldQty) + '주)보다 많이 매도할 수 없어요.';
+        msg.textContent = warn;
+        toast(warn);                    /* 시트 아래까지 안 내려도 바로 보이게 */
+        qtyEl.focus();
+        return;
+      }
+    }
     var idx = -1;
     state.data.trades.forEach(function(x, i){ if (x.id === rec.id) idx = i; });
     if (idx >= 0) state.data.trades[idx] = rec; else state.data.trades.push(rec);
