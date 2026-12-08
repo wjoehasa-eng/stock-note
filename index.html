@@ -2652,8 +2652,26 @@ function applyTheme(){
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   var meta = $('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', dark ? '#0F1115' : '#F2F4F6');
 }
+/* v2.3 동작 유지: 리로드·새로고침해도 보던 탭과 배당 화면 상태(해·실수령액·달)를 이어 봅니다.
+   sessionStorage 만 써서 주소창의 #s= 연결 정보는 건드리지 않습니다. */
+var SS_VIEW = 'stocknote.view', SS_DIV = 'stocknote.divui';
+function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
+function ssSet(k, v){ try { sessionStorage.setItem(k, v); } catch(e){} }
+function saveViewSession(){ ssSet(SS_VIEW, state.view || 'home'); }
+function saveDivSession(){ ssSet(SS_DIV, JSON.stringify({ year: state.divYear, net: !!state.divNet, month: state.divMonth })); }
+function restoreDivSession(){
+  var raw = ssGet(SS_DIV);
+  if (!raw) return;
+  try {
+    var o = JSON.parse(raw);
+    if (o && o.year) state.divYear = clamp(num(o.year), 2000, 2100);
+    if (o) state.divNet = !!o.net;
+    if (o && o.month) state.divMonth = clamp(num(o.month), 1, 12);
+  } catch(e){}
+}
 function switchView(v){
   state.view = v;
+  saveViewSession();
   $$('.view').forEach(function(s){ s.classList.toggle('on', s.id === 'view-' + v); });
   $$('#pillTabs button, #tabbar button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-view') === v); });
   window.scrollTo(0, 0);
@@ -2692,10 +2710,10 @@ function bindEvents(){
   $('#tagFilter').onchange = function(e){ state.filterTag = e.target.value; renderTrades(compute()); };
   $('#moodFilter').onchange = function(e){ state.filterMood = e.target.value; renderTrades(compute()); };
 
-  $('#btnDivPrev').onclick = function(){ state.divYear--; renderDividends(compute(), computeDividends()); };
-  $('#btnDivNext').onclick = function(){ state.divYear++; renderDividends(compute(), computeDividends()); };
-  $('#btnDivNet').onclick = function(){ state.divNet = !state.divNet; renderDividends(compute(), computeDividends()); };
-  $('#divBars').onclick = function(e){ var b = e.target.closest('[data-month]'); if (!b) return; state.divMonth = num(b.getAttribute('data-month')); renderDividends(compute(), computeDividends()); };
+  $('#btnDivPrev').onclick = function(){ state.divYear--; saveDivSession(); renderDividends(compute(), computeDividends()); };
+  $('#btnDivNext').onclick = function(){ state.divYear++; saveDivSession(); renderDividends(compute(), computeDividends()); };
+  $('#btnDivNet').onclick = function(){ state.divNet = !state.divNet; saveDivSession(); renderDividends(compute(), computeDividends()); };
+  $('#divBars').onclick = function(e){ var b = e.target.closest('[data-month]'); if (!b) return; state.divMonth = num(b.getAttribute('data-month')); saveDivSession(); renderDividends(compute(), computeDividends()); };
   $('#divDetail').onclick = function(e){
     var cf = e.target.closest('[data-confirmdiv]');
     if (cf){
@@ -2741,7 +2759,10 @@ function init(){
   if (state.demo) $('#demoBanner').classList.remove('hidden');
 
   bindEvents();
+  restoreDivSession();
   renderAll();
+  var savedView = ssGet(SS_VIEW);
+  switchView(/^(home|trades|analysis|dividends|gurus)$/.test(savedView || '') ? savedView : 'home');
   initInstall();
   if (state.url) syncLoad(false).then(function(r){ if (r && r.applied) autoRefreshPrices(); if (window.LoadGate) window.LoadGate.done(); });
   else { if (window.LoadGate) window.LoadGate.done(); }
