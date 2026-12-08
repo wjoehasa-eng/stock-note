@@ -1,17 +1,40 @@
-# 주식노트 (stock-note) v2.3
+# 주식노트 (stock-note) v3.1
 
-토스 스타일로 만든 **매매 복기 · 배당 · 위기 신호 · 고수 매칭** 웹앱.
+토스 스타일로 만든 **매매 복기 · 뇌동 진단 · 배당 · 내 아카이브** 웹앱.
 
 **바로 열기: https://wjoehasa-eng.github.io/stock-note/** (예시 화면만 보기: `?demo=1`)
 
 - 파일: `index.html` (단일 파일, 로컬 파일로 그대로 열어도 동작)
-- 설치형 앱(PWA): `manifest.webmanifest` · `sw.js`(캐시 `stock-note-v8`) · `icon-192.png` · `icon-512.png` · `icon-192-maskable.png` · `icon-512-maskable.png` · `apple-touch-icon.png` (아이콘은 `test/gen_icons.py` 로 재생성)
+- 설치형 앱(PWA): `manifest.webmanifest` · `sw.js`(캐시 `stock-note-v13`) · `icon-192.png` · `icon-512.png` · `icon-192-maskable.png` · `icon-512-maskable.png` · `apple-touch-icon.png` (아이콘은 `test/gen_icons.py` 로 재생성)
 - 백엔드(선택): `apps-script/Code.gs` **v1.5.0** — 본인 구글 시트에 붙여 배포
 - 종목코드 표: `krx-codes.json` (코스피·코스닥 3,889종목의 이름→코드·시장. 개인정보 없음. `python3 tools/gen_krx_codes.py` 로 재생성)
 - 저장: ① 이 브라우저(localStorage) ② (연결 시) 본인 구글 시트
 - 검증 스크립트: `test/backend_sim.py`(Code.gs 시뮬레이션), `test/dividend_v23_check.py`(배당 해·실수령액·확정/예상 막대·탭 유지), `test/dividend_ui_check.py`(배당 자동 화면), `test/v2_check.py`(화면·기능 회귀), `test/price_auto_check.py`(열 때 현재가 자동 갱신), `test/krx_codes_check.py`(종목코드 표), `test/privacy_check.py`(공개 저장소 개인정보 검사), `test/screenshots.py`, `test/pwa_check.py`
 - 개인정보: 이 폴더의 코드·예시 데이터에는 실제 보유 종목·수량·금액이 **하나도** 없습니다.
   기본 화면은 삼성전자·SK텔레콤·맥쿼리인프라·KB금융으로 만든 **가상 예시**입니다.
+
+## v3.1에서 달라진 것 — 수익 괴리 분해 · 뇌동 진단 · 100% 내 아카이브
+
+홈의 수익 숫자를 **총 누적 수익 / 보유 평가손익 / 순수 원금 대비** 3단으로 바꿔 보고, 매매마다 남긴
+규율 점검으로 뇌동매매 비용을 따로 계산합니다. 조언은 외부 명언이 아니라 **내가 넣은 아카이브에서만** 꺼냅니다.
+
+- **홈 3단 수익 전환 + 수익 구성 워터폴** — 보유 평가손익 + 매도 실현 + 배당 + 기실현 보정을 한 줄로 분해하고,
+  기실현 수익 보정·원금 입출금 원장을 따로 기록합니다. 도미노(+)와 평가손익(−)의 괴리가 어디서 왔는지 보입니다.
+- **매매 기록 4문항 규율 자가점검** — 사전 계획·분할 비중·매도 기준·감정 배제를 체크하면 0~100점으로 저장하고,
+  위험 태그·과열 매수·공포 매도에는 3초 심호흡 브레이크(건너뛰기 가능)와 최초/최근 매수 근거 대조를 띄웁니다.
+- **진단·분석 탭** — 100점 SVG 원형 게이지, 원칙 vs 감정 매매 비용, 매도 복기, 산/판 이유 성적표,
+  분위기×확신도 매트릭스, 종목별 총손익 기여도, 마크다운 리포트 복사.
+- **내 아카이브 탭** — `.md`/`.txt` 일괄 가져오기, `---` 구분 텍스트 빠른 등록, JSON/Markdown 내보내기.
+  보유·신호·배당 변경·최근 태그와 연결해 오늘 내 상황에 걸린 글을 보여 주고, 매매 모달에서 실시간으로 소환합니다.
+- **배당** — 예상/확정·연도 넘기기·실수령액(15.4%) 토글에 **현재 보유 수량 자동 연동(autoQty)** 과
+  원클릭 **[입금 확정]**(매매기록 div 자동 반영), 시가배당률·YoC 동시 표시를 더했습니다.
+- **v2.3.1과의 호환** — localStorage 키 다섯 개(`stocknote.data.v1`·`url`·`theme`·`demo`·`backup`)와
+  Apps Script JSONP(`ping`/`load`/`prices`/`refresh`)·POST(`save`), `#s=<base64url>`, `PULL_OK` 가드,
+  `krx-codes.json`, PWA 껍데기, `noindex` 를 그대로 유지합니다. 옛 태그·초기보유·배당 기록은 그대로 읽습니다.
+  앱을 열 때와 저장 직후 시세·배당을 조용히 다시 받아 옵니다(v2.2 동작 복원).
+- **시트에 없는 v3.1 필드 보존** — 매매의 확신도·체크·규율점수, 아카이브의 트리거·원문·링크, 입출금 원장은
+  Code.gs v1.5.0 시트 열에 없습니다. 시트에서 불러올 때 이 기기의 같은 ID 기록에서 값을 되살려 잃지 않습니다.
+  (다른 기기에서도 점수를 그대로 보려면 Code.gs 열 확장 배포가 필요합니다 — 지금은 재배포 없이 동작합니다.)
 
 ## v2.3에서 달라진 것 — 배당을 '실제 받는 달'과 '실수령액'으로
 
