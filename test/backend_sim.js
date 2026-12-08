@@ -343,12 +343,13 @@
       payMonthMap_: payMonthMap_, naverDividendPayMap_: naverDividendPayMap_, addDaysStr_: addDaysStr_,
       refreshPrices_: refreshPrices_, refreshDividends_: refreshDividends_, refreshMarket_: refreshMarket_,
       readPrices_: readPrices_, saveAll_: saveAll_, loadAll_: loadAll_, holdingsQty_: holdingsQty_,
-      diag_: diag_, setCodeCell_: setCodeCell_
+      diag_: diag_, setCodeCell_: setCodeCell_, ensureHeader_: ensureHeader_, parseChecks_: parseChecks_,
+      schema_: schema_
     };`)();
   out.version = api.BACKEND_VERSION;
 
   /* ---------------------------------------------------------------- 1) 버전·함수 */
-  ok('버전이 1.5.0', api.BACKEND_VERSION === '1.5.0', api.BACKEND_VERSION);
+  ok('버전이 1.6.0', api.BACKEND_VERSION === '1.6.0', api.BACKEND_VERSION);
   ['padCode6_', 'lookupStock_', 'krxIndex_', 'symFor_', 'yahooChart_', 'yahooPrice_',
    'yahooDividendMonths_', 'quotePrice_', 'refreshPrices_', 'refreshDividends_',
    'refreshMarket_', 'readPrices_', 'saveAll_', 'loadAll_', 'holdingsQty_', 'diag_',
@@ -850,6 +851,145 @@
   const rfOld = api.refreshDividends_(ss, {}).dividends.filter(x => x.name === 'LG유플러스')[0];
   ok('ID 없는 옛 행: 불러오기·새로고침 ID 일치', !!ldOld && !!rfOld && ldOld.id === rfOld.id, [ldOld && ldOld.id, rfOld && rfOld.id]);
 
+  /* ---------------------------------------------------------------- 7-2) v1.6.0 새 열 왕복 (확신도·체크·점수·아카이브·원장·기실현) */
+  ss = new SS();
+  window.SpreadsheetApp = { getActive: () => ss, openById: () => ss, flush() {} };
+  Object.keys(cacheStore).forEach(k => delete cacheStore[k]);
+  const full = {
+    action: 'save',
+    data: {
+      settings: { principal: 12000000, loanBase: 0, maintenanceRatio: 140, concWarn: 30, concDanger: 45,
+        priorRealized: -780000, priorDiv: 120000 },
+      prices: { '삼성전자': 76000 }, sectors: { '삼성전자': '반도체' },
+      customReasons: { buy: [], sell: [], div: [] },
+      cashflows: [
+        { id: 'cf1', date: '2026-01-05', type: 'in', amount: 10000000, memo: '초기 투자금' },
+        { id: 'cf2', date: '2026-05-02', type: 'out', amount: 500000, memo: '생활비 인출' }
+      ],
+      trades: [
+        { id: 'n1', date: '2026-05-12', name: '삼성전자', side: 'buy', qty: 20, price: 68000, funding: 'cash',
+          reasons: ['저평가(PER·PBR)'], mood: '보통', horizon: '장기', rule: '+18%', memo: '분할 1차',
+          confidence: 4, checks: [true, true, false, true], disciplineScore: 75 },
+        { id: 'n2', date: '2026-06-02', name: 'KB금융', side: 'buy', qty: 10, price: 77000, funding: 'cash',
+          reasons: ['배당 매력'], mood: '공포', horizon: '장기', rule: '', memo: '',
+          confidence: 2, checks: [false, false, false, false], disciplineScore: 0 },
+        { id: 'n3', date: '2026-06-03', name: 'SK텔레콤', side: 'div', qty: 10, price: 500, funding: 'cash',
+          reasons: ['정기 배당'], mood: '보통', horizon: '장기', rule: '', memo: '',
+          confidence: 3, checks: null, disciplineScore: null }
+      ],
+      dividends: [], curve: [],
+      gurus: [
+        { id: 'ga', author: '내 원칙', src: '2026-09-15 복기 노트', url: 'https://example.com/note',
+          title: '수익화 직후 재매수 금지', tags: ['불안·조급(FOMO)'], triggers: ['과열 매수', '추격매수'],
+          points: ['1주일 냉각 기간', '추격 재매수는 평단만 높인다'], excerpt: '삼성전자를 재매수했다가 물린 경험.' }
+      ]
+    }
+  };
+  const svf = api.saveAll_(full);
+  ok('v1.6.0 saveAll_ ok', svf && svf.ok === true, JSON.stringify(svf && svf.error));
+
+  const shTr = ss.getSheetByName(T.trades);
+  const hdrNew = shTr.getRange(1, 1, 1, 16).getValues()[0];
+  ok('매매기록 머리글 16열', hdrNew.join('|') === ['날짜','종목명','구분','수량','단가','금액','재원','이유태그','분위기','목표기간','매도조건','메모','ID','확신도','자가점검','규율점수'].join('|'), JSON.stringify(hdrNew));
+  const tr1 = shTr.getRange(2, 1, 1, 16).getValues()[0];
+  ok('확신도 열(4)', Number(tr1[13]) === 4, JSON.stringify(tr1));
+  ok('자가점검 열(JSON)', String(tr1[14]) === '[true,true,false,true]', String(tr1[14]));
+  ok('규율점수 열(75)', Number(tr1[15]) === 75, tr1[15]);
+  const tr2 = shTr.getRange(3, 1, 1, 16).getValues()[0];
+  const tr3 = shTr.getRange(4, 1, 1, 16).getValues()[0];
+  ok('0점도 그대로 저장', Number(tr2[15]) === 0, tr2[15]);
+  ok('체크 없는 배당 행은 빈칸', String(tr3[14]) === '' && String(tr3[15]) === '', JSON.stringify([tr3[14], tr3[15]]));
+
+  const shG0 = ss.getSheetByName(T.gurus);
+  const ghNew = shG0.getRange(1, 1, 1, 9).getValues()[0];
+  ok('고수매칭 머리글 9열', ghNew.join('|') === ['저자','제목','태그','핵심요지','출처','ID','트리거','발췌','링크'].join('|'), JSON.stringify(ghNew));
+  const gRow = shG0.getRange(2, 1, 1, 9).getValues()[0];
+  ok('트리거 열', String(gRow[6]) === '과열 매수, 추격매수', String(gRow[6]));
+  ok('발췌·링크 열', String(gRow[7]).indexOf('재매수') >= 0 && String(gRow[8]) === 'https://example.com/note', JSON.stringify([gRow[7], gRow[8]]));
+
+  const shS0 = ss.getSheetByName(T.settings);
+  const sVals = shS0.getRange(1, 1, shS0.getLastRow(), 3).getValues();
+  const rowOfS = (k) => sVals.filter(r => String(r[0]) === k)[0];
+  ok('설정에 기실현매도손익(음수)', Number((rowOfS('기실현매도손익') || [])[1]) === -780000, JSON.stringify(rowOfS('기실현매도손익')));
+  ok('설정에 기존누적배당', Number((rowOfS('기존누적배당') || [])[1]) === 120000, JSON.stringify(rowOfS('기존누적배당')));
+  ok('설정에 입출금원장(JSON)', (() => {
+    const r = rowOfS('입출금원장');
+    if (!r) return false;
+    const j = JSON.parse(String(r[1]));
+    return Array.isArray(j) && j.length === 2 && j[1].type === 'out' && j[0].amount === 10000000;
+  })(), JSON.stringify(rowOfS('입출금원장')));
+
+  /* 새 기기·재설치처럼 시트만 보고 다시 읽기 */
+  const back = api.loadAll_();
+  const bt = back.data.trades.filter(t => t.id === 'n1')[0];
+  ok('확신도 복원', !!bt && bt.confidence === 4, JSON.stringify(bt && bt.confidence));
+  ok('자가점검 복원', !!bt && JSON.stringify(bt.checks) === '[true,true,false,true]', JSON.stringify(bt && bt.checks));
+  ok('규율점수 복원', !!bt && bt.disciplineScore === 75, JSON.stringify(bt && bt.disciplineScore));
+  const bt0 = back.data.trades.filter(t => t.id === 'n2')[0];
+  ok('규율점수 0 복원', !!bt0 && bt0.disciplineScore === 0, JSON.stringify(bt0 && bt0.disciplineScore));
+  const bg = back.data.gurus[0];
+  ok('아카이브 트리거 복원', !!bg && JSON.stringify(bg.triggers) === JSON.stringify(['과열 매수', '추격매수']), JSON.stringify(bg && bg.triggers));
+  ok('아카이브 발췌·링크 복원', !!bg && String(bg.excerpt).indexOf('재매수') >= 0 && bg.url === 'https://example.com/note', JSON.stringify(bg && [bg.excerpt, bg.url]));
+  ok('입출금 원장 복원', Array.isArray(back.data.cashflows) && back.data.cashflows.length === 2 && back.data.cashflows[0].amount === 10000000, JSON.stringify(back.data.cashflows));
+  ok('기실현·기존배당 복원', Number(back.data.settings.priorRealized) === -780000 && Number(back.data.settings.priorDiv) === 120000, JSON.stringify({ a: back.data.settings.priorRealized, d: back.data.settings.priorDiv }));
+  ok('settings 에 내부 JSON 키가 남지 않음', !('_cashflowsJson' in back.data.settings) && !('_pricesJson' in back.data.settings) && !('_sectorsJson' in back.data.settings), JSON.stringify(Object.keys(back.data.settings)));
+
+  /* ---------------------------------------------------------------- 7-3) 옥 v1.5 시트(13열) 하위 호환 */
+  ss = new SS();
+  window.SpreadsheetApp = { getActive: () => ss, openById: () => ss, flush() {} };
+  Object.keys(cacheStore).forEach(k => delete cacheStore[k]);
+  const shOld = ss.insertSheet(T.trades);
+  shOld.getRange(1, 1, 1, 13).setValues([HDR]);
+  shOld.getRange(2, 1, 2, 13).setValues([
+    ['2025-03-04', '삼성전자', '매수', 10, 70000, 700000, '현금', '저평가(PER·PBR)', '보통', '장기', '', '옛 기록', 'o1'],
+    ['2025-04-01', '삼성전자', '매도', 4, 75000, 300000, '현금', '목표수익 도달', '과열', '중기', '', '', 'o2']
+  ]);
+  const shOldG = ss.insertSheet(T.gurus);
+  shOldG.getRange(1, 1, 1, 6).setValues([['저자', '제목', '태그', '핵심요지', '출처', 'ID']]);
+  shOldG.getRange(2, 1, 1, 6).setValues([['김봉수', '배당은 현금흐름', '배당', '요지1 / 요지2', '아카이브', 'g1']]);
+  const shOldS = ss.insertSheet(T.settings);
+  shOldS.getRange(1, 1, 1, 3).setValues([['항목', '값', '비고']]);
+  shOldS.getRange(2, 1, 1, 3).setValues([['순수원금', 5000000, '내 돈']]);
+
+  const oldLd = api.loadAll_();
+  ok('옛 시트 읽기 오류 없음', oldLd.ok === true && oldLd.data.trades.length === 2, JSON.stringify(oldLd.data.trades.length));
+  ok('옛 행 값 그대로', String(oldLd.data.trades[0].memo) === '옛 기록' && oldLd.data.trades[0].reasons[0] === '저평가(PER·PBR)', JSON.stringify(oldLd.data.trades[0]));
+  ok('옛 행은 새 키를 만들지 않음(기기 값 유지)', !('confidence' in oldLd.data.trades[0]) && !('checks' in oldLd.data.trades[0]) && !('disciplineScore' in oldLd.data.trades[0]), JSON.stringify(Object.keys(oldLd.data.trades[0])));
+  ok('옛 아카이브는 트리거·링크 키 없음', !('triggers' in oldLd.data.gurus[0]) && !('excerpt' in oldLd.data.gurus[0]) && !('url' in oldLd.data.gurus[0]), JSON.stringify(Object.keys(oldLd.data.gurus[0])));
+  ok('옛 아카이브 요지·태그 그대로', oldLd.data.gurus[0].points.length === 2 && oldLd.data.gurus[0].tags[0] === '배당', JSON.stringify(oldLd.data.gurus[0]));
+  ok('옛 설정에 기실현 키 없음', !('priorRealized' in oldLd.data.settings) && !('priorDiv' in oldLd.data.settings), JSON.stringify(oldLd.data.settings));
+  ok('옛 시트 입출금 원장은 빈 배열', Array.isArray(oldLd.data.cashflows) && oldLd.data.cashflows.length === 0, JSON.stringify(oldLd.data.cashflows));
+
+  const oldSv = api.saveAll_({ data: {
+    settings: { principal: 5000000, priorRealized: 300000, priorDiv: 50000 },
+    prices: {},
+    trades: [{ id: 'o1', date: '2025-03-04', name: '삼성전자', side: 'buy', qty: 10, price: 70000, funding: 'cash',
+      reasons: ['저평가(PER·PBR)'], mood: '보통', horizon: '장기', rule: '', memo: '옛 기록',
+      confidence: 5, checks: [true, true, true, true], disciplineScore: 100 }],
+    dividends: [], gurus: [], curve: [],
+    cashflows: [{ id: 'c1', date: '2025-01-02', type: 'in', amount: 5000000, memo: '입금' }]
+  } });
+  ok('옛 시트에 저장 ok', oldSv.ok === true, JSON.stringify(oldSv.error));
+  const ext = shOld.getRange(1, 1, 1, 16).getValues()[0];
+  ok('옛 머리글 뒤에 3열 추가', ext[0] === '날짜' && ext[12] === 'ID' && ext[13] === '확신도' && ext[14] === '자가점검' && ext[15] === '규율점수', JSON.stringify(ext));
+  const extG = shOldG.getRange(1, 1, 1, 9).getValues()[0];
+  ok('옛 아카이브 머리글 9열 확장', extG[5] === 'ID' && extG[6] === '트리거' && extG[7] === '발췌' && extG[8] === '링크', JSON.stringify(extG));
+  const oldBack = api.loadAll_();
+  ok('옛 시트 저장 뒤 새 값 복원', oldBack.data.trades[0].confidence === 5 && oldBack.data.trades[0].disciplineScore === 100 && oldBack.data.trades[0].memo === '옛 기록', JSON.stringify(oldBack.data.trades[0]));
+  ok('옛 시트 저장 뒤 기실현·기존배당 복원', Number(oldBack.data.settings.priorRealized) === 300000 && Number(oldBack.data.settings.priorDiv) === 50000, JSON.stringify(oldBack.data.settings));
+  ok('옛 시트 저장 뒤 원장 복원', oldBack.data.cashflows.length === 1 && oldBack.data.cashflows[0].amount === 5000000, JSON.stringify(oldBack.data.cashflows));
+  ok('옛 행 순수원금 유지', Number(oldBack.data.settings.principal) === 5000000, oldBack.data.settings.principal);
+
+  /* 머리글이 다른(사용자가 열을 바꾼) 시트는 건드리지 않음 */
+  const shWeird = ss.insertSheet('사용자시트');
+  shWeird.getRange(1, 1, 1, 3).setValues([['날짜', '종목', '구분']]);
+  api.ensureHeader_(shWeird, ['날짜', '종목명', '구분', '수량']);
+  ok('머리글이 다르면 확장 안 함', String(shWeird.getRange(1, 4).getValue()) === '', JSON.stringify(shWeird.getRange(1, 1, 1, 4).getValues()));
+  /* 자가점검 표기·파싱 */
+  ok('parseChecks_ JSON', JSON.stringify(api.parseChecks_('[true,false,true,true]')) === '[true,false,true,true]');
+  ok('parseChecks_ O/X', JSON.stringify(api.parseChecks_('O,X,O,O')) === '[true,false,true,true]', JSON.stringify(api.parseChecks_('O,X,O,O')));
+  ok('parseChecks_ 4문항 아니면 null', api.parseChecks_('[true,false]') === null && api.parseChecks_('') === null);
+
   /* ---------------------------------------------------------------- 8) 안전장치·실행 시간 */
   const rej = api.saveAll_({ data: { settings: { principal: 0 }, trades: [], dividends: [] } });
   ok('빈 저장은 거부', rej.ok === false, JSON.stringify(rej));
@@ -866,6 +1006,7 @@
   /* ---------------------------------------------------------------- 9) 자가 진단 */
   const dg = api.diag_();
   ok('diag_ 소스 점검', dg.ok === true && dg.sources.krx.ok === true && !!dg.sources.yahooPrice && !!dg.sources.naverPoll, JSON.stringify(dg.sources));
+  ok('diag_ 에 schema 포함(탭별 열 상태)', !!dg.schema && !!dg.schema.trades && dg.schema.trades.cols === 16 && dg.schema.trades.have === 16, JSON.stringify(dg.schema && dg.schema.trades));
   ok('diag_ 공시 소스 점검', dg.sources.naverDisclosure && dg.sources.naverDisclosure.ok === true, JSON.stringify(dg.sources.naverDisclosure));
   ok('diag_ 종목별 결과', Array.isArray(dg.sample) && dg.sample.length >= 1, JSON.stringify(dg.sample));
   const dgSam = (dg.sample || []).filter(x => x.code === '005930')[0];
