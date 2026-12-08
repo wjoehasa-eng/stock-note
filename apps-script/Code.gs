@@ -1,5 +1,5 @@
 /**
- * 주식노트 — 구글 시트 백엔드 (Google Apps Script) v1.5.0
+ * 주식노트 — 구글 시트 백엔드 (Google Apps Script) v1.6.0
  * ==========================================================
  * 쓰는 법 (한 번만, 약 5분)
  *  1. 구글 드라이브에서 새 스프레드시트를 만듭니다. (예: 「내 주식노트 데이터」)
@@ -19,7 +19,11 @@
  *
  * 시트 구성 (없으면 자동으로 만듭니다)
  *  · 매매기록  : 날짜 | 종목명 | 구분 | 수량 | 단가 | 금액 | 재원 | 이유태그 | 분위기 | 목표기간 | 매도조건 | 메모 | ID
+ *                | 확신도 | 자가점검 | 규율점수                    (v1.6.0 에서 늘어난 세 열)
  *                구분 = 매수 / 매도 / 배당 / 초기보유,  재원 = 현금 / 담보대출,  이유태그 = `,` 로 연결
+ *                확신도 = 1~5,  자가점검 = 4문항 체크 JSON `[true,false,true,true]`,  규율점수 = 0~100
+ *                (v1.5.0 이 쓰던 옛 시트에는 이 세 열이 없습니다 — 없으면 그 행은 값이 비어 있고,
+ *                 앱이 기본값(확신도 3, 점수 없음)으로 읽습니다. 저장하면 열이 자동으로 뒤에 붙습니다.)
  *                · 초기보유 = 앱 「+ 기존 보유 추가」로 넣은 "예전부터 들고 있던 종목".
  *                  수량·평단·평가액에는 합산되고, 예수금·이유태그·분위기 통계에는 쓰이지 않습니다.
  *                  ID 열이 i1-로 시작하면 '매수 총액을 순수 원금에 포함', i0-이면 미포함입니다.
@@ -30,10 +34,15 @@
  *                주당확정이 비어 있으면 '아직 공시 전'으로 보고 예상치를 씁니다.
  *                ID가 `auto-` 로 시작하는 행은 시세·배당 자동화가 채운 행입니다
  *                (주당예상·월·수량 자동 관리). 직접 넣은 행은 ID가 auto- 로 시작하지 않습니다.
- *  · 고수매칭  : 저자 | 제목 | 태그 | 핵심요지 | 출처 | ID
+ *  · 고수매칭  : 저자 | 제목 | 태그 | 핵심요지 | 출처 | ID | 트리거 | 발췌 | 링크
  *                태그 = `,` 로 연결,  핵심요지 = ` / ` 로 구분(앱에서 줄바꿈 목록으로 표시)
+ *                트리거 = `,` 로 연결(과열 매수·공포 매도 등),  발췌 = 원문 한두 줄,  링크 = 원문 주소
+ *                (v1.5.0 시트에서는 트리거·발췌·링크 열이 ID 뒤에 새로 붙습니다.)
  *  · 자산추이  : 날짜 | 총자산 | 순수원금 | 메모
  *  · 설정      : 항목 | 값 | 비고
+ *                항목 = 순수원금 · 기존담보대출 · 담보유지비율기준 · 집중도주의 · 집중도위험 ·
+ *                       기실현매도손익 · 기존누적배당 · 종목시세 · 종목섹터 · 이유태그 ·
+ *                       입출금원장(v1.6.0, JSON) · 앱연결시각
  *  · 시세      : 종목명 | 종목코드 | 현재가 | 갱신시각      (선택 · GOOGLEFINANCE 용)
  *
  * ── 시세·배당 자동화 (v1.5.0) ──────────────────────────────────
@@ -80,7 +89,7 @@
  *
  * API (브라우저는 JSONP GET 또는 text/plain POST 를 씁니다)
  *  ?action=ping                     연결 확인
- *  ?action=load                     전체 읽기 { ok, app, version, savedAt, data:{settings,prices,trades,dividends,gurus,curve} }
+ *  ?action=load                     전체 읽기 { ok, app, version, savedAt, data:{settings,prices,trades,dividends,gurus,curve,cashflows} }
  *  ?action=prices                   야후 파이낸스(보조: 네이버)에서 현재가·배당을 받아 시세·배당공시 탭을 갱신하고 반환
  *                                   { ok, prices:{종목명:현재가}, codes:{종목명:종목코드}, updated, refreshed,
  *                                     sources:{yahoo,naver-poll,naver,cached},
@@ -89,6 +98,7 @@
  *                                   · month 는 배당락월이 아니라 실제 수령월입니다(v1.5.0).
  *  ?action=refresh                  action=prices 와 같습니다(이름만 다름)
  *  ?action=diag                     외부 소스(종목코드 표·야후·네이버·공시)가 이 스크립트에서 열리는지 자가 진단
+ *                                   + schema(탭별 열 상태 — v1.6.0 새 열이 붙었는지 확인)
  *  ?action=save  (POST, JSON)       화면 상태 전체를 시트에 한 번에 저장 → 저장 뒤 시세도 같이 갱신
  *  ?callback=함수이름               JSONP 로 감싸서 응답
  *
@@ -96,6 +106,18 @@
  *  · 저장 요청이 비어 있으면(매매 0건 + 배당 0건 + 순수원금 0) 기존 시트를 지우지 않고 거부합니다.
  *    정말 전부 지울 때만 clear:true 를 함께 보냅니다.
  *  · 시트를 쓰는 동안 LockService 로 다른 기기의 동시 저장을 잠급니다.
+ *  · 옛 시트(열이 적은 상태)에 저장해도 머리글을 뒤에 덧붙이기만 하고 기존 열·데이터는 그대로 둡니다.
+ *    머리글이 지금 구성과 다르면(사용자가 열을 옮긴 경우) 아무것도 바꾸지 않고 그대로 씁니다.
+ *
+ * ── v1.6.0 (새 기기에서도 v3.1 기록이 100% 살아나게) ─────────────
+ *  v1.5.0 은 매매의 확신도·4문항 자가점검·규율점수, 아카이브의 트리거·발췌·링크, 입출금 원장(cashflows),
+ *  기실현 매도손익·기존 누적배당을 시트에 남기지 않아, 새 기기나 재설치 뒤에는 그 값이 사라졌습니다.
+ *  v1.6.0 은 이 값들을 아래처럼 시트에 그대로 저장하고 그대로 돌려줍니다.
+ *    · 매매기록 14~16열 : 확신도 · 자가점검(JSON) · 규율점수
+ *    · 고수매칭 7~9열  : 트리거(` , ` 연결) · 발췌 · 링크
+ *    · 설정 행         : 기실현매도손익 · 기존누적배당 · 입출금원장(JSON)
+ *  옛 시트는 첫 저장 때 필요한 열만 자동으로 늘어나고, 옛 행은 빈칸으로 남아 지워지지 않습니다.
+ *  (머리글을 새로 쓰지 않고 덧붙이기만 합니다. 앱도 값이 빈칸이면 기기에 있던 값을 그대로 씁니다.)
  *
  * 개인정보: 이 스크립트는 사용자 본인의 스프레드시트만 읽고 쓰며, 다른 곳으로 보내지 않습니다.
  *           웹 앱 주소(.../exec)를 아는 사람은 이 시트를 읽고 쓸 수 있으니 주소는 비공개로 두세요.
@@ -104,7 +126,7 @@
 /** 스프레드시트 ID. 시트에 붙인(컨테이너 바인딩) 스크립트라면 비워 두세요. */
 var SHEET_ID = '';
 
-var BACKEND_VERSION = '1.5.0';
+var BACKEND_VERSION = '1.6.0';
 
 var TABS = {
   trades: '매매기록',
@@ -116,9 +138,10 @@ var TABS = {
 };
 
 var HEADERS = {
-  trades: ['날짜', '종목명', '구분', '수량', '단가', '금액', '재원', '이유태그', '분위기', '목표기간', '매도조건', '메모', 'ID'],
+  trades: ['날짜', '종목명', '구분', '수량', '단가', '금액', '재원', '이유태그', '분위기', '목표기간', '매도조건', '메모', 'ID',
+           '확신도', '자가점검', '규율점수'],
   dividends: ['종목명', '월', '주당예상', '주당확정', '수량', '배당기준일', '지급일', '메모', 'ID'],
-  gurus: ['저자', '제목', '태그', '핵심요지', '출처', 'ID'],
+  gurus: ['저자', '제목', '태그', '핵심요지', '출처', 'ID', '트리거', '발췌', '링크'],
   curve: ['날짜', '총자산', '순수원금', '메모'],
   settings: ['항목', '값', '비고'],
   prices: ['종목명', '종목코드', '현재가', '갱신시각']
@@ -130,8 +153,18 @@ var SETTING_KEYS = [
   ['loanBase', '기존담보대출', '기록 전부터 있던 담보대출 잔액'],
   ['maintenanceRatio', '담보유지비율기준', '증권사 기준 % (보통 140)'],
   ['concWarn', '집중도주의', '상위 종목 비중 주의 %'],
-  ['concDanger', '집중도위험', '상위 종목 비중 위험 %']
+  ['concDanger', '집중도위험', '상위 종목 비중 위험 %'],
+  ['priorRealized', '기실현매도손익', '앱 사용 전 이미 실현한 매도손익 (손실은 음수)'],   /* v1.6.0 */
+  ['priorDiv', '기존누적배당', '앱 사용 전에 받은 누적 배당금']                      /* v1.6.0 */
 ];
+
+/** 설정 시트에 JSON 으로 담는 항목 (한글 항목명) */
+var SETTING_JSON = {
+  prices: '종목시세',
+  sectors: '종목섹터',
+  customReasons: '이유태그',
+  cashflows: '입출금원장'      /* v1.6.0 — 입출금 원장 배열 [{id,date,type,amount,memo}] */
+};
 
 var SIDE_TO_KR = { buy: '매수', sell: '매도', div: '배당', init: '초기보유' };
 var KR_TO_SIDE = { '매수': 'buy', '매도': 'sell', '배당': 'div', '초기보유': 'init', '기존보유': 'init' };
@@ -203,16 +236,30 @@ function tab_(ss, name, headers) {
   return sh;
 }
 
-/** 헤더가 비어 있는 기존 시트도 안전하게 쓰도록 1행을 채웁니다. */
+/**
+ * 헤더가 비어 있는 기존 시트도 안전하게 쓰도록 1행을 채웁니다.
+ * v1.6.0 — 열이 모자란 옛 시트에는 머리글을 **뒤에 덧붙이기만** 합니다.
+ *   · 기존 머리글이 지금 구성과 같은 순서면 → 빈 칸(뒤쪽)에만 새 머리글을 넣습니다. 데이터는 그대로 둡니다.
+ *   · 이름이 다른 칸이 하나라도 있으면(사용자가 열을 옮기거나 고친 시트) 아무것도 바꾸지 않습니다.
+ */
 function ensureHeader_(sh, headers) {
-  var first = sh.getRange(1, 1, 1, Math.max(headers.length, 1)).getValues()[0];
-  var empty = true;
-  for (var i = 0; i < first.length; i++) if (String(first[i]).length) { empty = false; break; }
-  if (empty) {
+  var first = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+  var filled = 0;
+  for (var i = 0; i < first.length; i++) if (String(first[i]).length) filled = i + 1;
+  if (!filled) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
     sh.setFrozenRows(1);
+    return sh;
   }
+  for (var j = 0; j < filled; j++) {
+    if (String(first[j] || '').trim() !== headers[j]) return sh;   /* 모양이 다른 시트 — 그대로 둡니다 */
+  }
+  if (filled >= headers.length) return sh;
+  var add = headers.slice(filled);
+  sh.getRange(1, filled + 1, 1, add.length).setValues([add]);
+  sh.getRange(1, filled + 1, 1, add.length).setFontWeight('bold');
+  sh.setFrozenRows(1);
   return sh;
 }
 
@@ -243,11 +290,13 @@ function loadAll_(opts) {
     trades: readTrades_(ss),
     dividends: (live && fresh.dividends) ? fresh.dividends : readDividends_(ss),
     gurus: readGurus_(ss),
-    curve: readCurve_(ss)
+    curve: readCurve_(ss),
+    cashflows: readCashflows_(settings)      /* v1.6.0 — 입출금 원장 */
   };
   delete data.settings._pricesJson;
   delete data.settings._sectorsJson;
   delete data.settings._customReasonsJson;
+  delete data.settings._cashflowsJson;
   return {
     ok: true, app: 'stocknote', version: BACKEND_VERSION,
     savedAt: data.settings.appConnectedAt || '',
@@ -271,15 +320,43 @@ function readSettings_(ss) {
     if (byKr[pair[1]] !== undefined && byKr[pair[1]] !== '') out[pair[0]] = num_(byKr[pair[1]]);
   });
   if (byKr['앱연결시각']) out.appConnectedAt = String(byKr['앱연결시각']);
-  if (byKr['종목시세']) {
-    try { out._pricesJson = JSON.parse(String(byKr['종목시세'])); } catch (e) {}
+  if (byKr[SETTING_JSON.prices]) {
+    try { out._pricesJson = JSON.parse(String(byKr[SETTING_JSON.prices])); } catch (e) {}
   }
-  if (byKr['종목섹터']) {
-    try { out._sectorsJson = JSON.parse(String(byKr['종목섹터'])); } catch (e) {}
+  if (byKr[SETTING_JSON.sectors]) {
+    try { out._sectorsJson = JSON.parse(String(byKr[SETTING_JSON.sectors])); } catch (e) {}
   }
-  if (byKr['이유태그']) {
-    try { out._customReasonsJson = JSON.parse(String(byKr['이유태그'])); } catch (e) {}
+  if (byKr[SETTING_JSON.customReasons]) {
+    try { out._customReasonsJson = JSON.parse(String(byKr[SETTING_JSON.customReasons])); } catch (e) {}
   }
+  /* v1.6.0 — 입출금 원장(JSON). 옛 시트에는 이 행이 없어 빈 원장으로 읽힙니다. */
+  if (byKr[SETTING_JSON.cashflows]) {
+    try { out._cashflowsJson = JSON.parse(String(byKr[SETTING_JSON.cashflows])); } catch (e) {}
+  }
+  return out;
+}
+
+/**
+ * 설정의 입출금 원장(JSON) → 앱이 읽는 배열.
+ *   [{ id, date:'YYYY-MM-DD', type:'in'|'out', amount, memo }]
+ * 모양이 틀린 항목과 빈 줄은 버립니다. 날짜가 비어 있어도 금액·메모가 있으면 살립니다(기록 유실 방지).
+ */
+function readCashflows_(settings) {
+  var list = (settings || {})._cashflowsJson;
+  if (!Array.isArray(list)) return [];
+  var out = [];
+  list.forEach(function (x) {
+    if (!x || typeof x !== 'object') return;
+    var date = dateStr_(x.date), amount = num_(x.amount), memo = String(x.memo || '');
+    if (!date && !amount && !memo) return;
+    out.push({
+      id: String(x.id || ('cf' + (out.length + 1))),
+      date: date,
+      type: String(x.type || 'in') === 'out' ? 'out' : 'in',
+      amount: amount,
+      memo: memo
+    });
+  });
   return out;
 }
 
@@ -310,7 +387,7 @@ function readTrades_(ss) {
   rows.forEach(function(r){
     var name = String(r[1] || '').trim();
     if (!name) return;
-    out.push({
+    var rec = {
       id: String(r[12] || '') || ('r' + out.length + '-' + Math.random().toString(36).slice(2, 6)),
       date: dateStr_(r[0]),
       name: name,
@@ -325,9 +402,57 @@ function readTrades_(ss) {
       horizon: String(r[9] || '중기').trim() || '중기',
       rule: String(r[10] || ''),
       memo: String(r[11] || '')
-    });
+    };
+    /* v1.6.0 — 확신도·자가점검·규율점수. 옛 시트에는 이 열이 없어 비어 있고,
+       그때는 값을 넣지 않아 앱이 기기에 있던 값(없으면 기본값)을 그대로 씁니다. */
+    var conf = r.length > 13 ? r[13] : '';
+    if (conf !== '' && conf !== null && conf !== undefined) rec.confidence = clampInt_(num_(conf), 1, 5);
+    var chk = r.length > 14 ? r[14] : '';
+    if (chk !== '' && chk !== null && chk !== undefined) {
+      var arr = parseChecks_(chk);
+      if (arr) rec.checks = arr;
+    }
+    var score = r.length > 15 ? r[15] : '';
+    if (score !== '' && score !== null && score !== undefined) rec.disciplineScore = clampInt_(num_(score), 0, 100);
+    out.push(rec);
   });
   return out;
+}
+
+/** 1~5·0~100 같은 범위로 정수 반올림 */
+function clampInt_(v, lo, hi) {
+  var n = Math.round(num_(v));
+  if (n < lo) n = lo;
+  if (n > hi) n = hi;
+  return n;
+}
+
+/**
+ * 자가점검 열(문자열) → [true,false,true,true]
+ *   `[true,false,true,true]` (앱이 쓰는 JSON) 과 `O,X,O,O` 같은 쉼표 표기 모두 받습니다.
+ * 4문항이 아니면 null.
+ */
+function parseChecks_(v) {
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return null;
+  if (s.charAt(0) === '[') {
+    try {
+      var a = JSON.parse(s);
+      if (Array.isArray(a) && a.length === 4) return a.map(function (x) { return !!x; });
+    } catch (e) {}
+  }
+  var parts = s.split(/[,\s]+/).filter(function (x) { return x.length; });
+  if (parts.length !== 4) return null;
+  return parts.map(function (x) {
+    var t = x.toLowerCase();
+    return !(t === 'false' || t === '0' || t === 'x' || t === 'no' || t === 'n' || t === '미');
+  });
+}
+
+/** 자가점검 배열 → 셀에 쓸 문자열 (4문항이 아니면 빈칸) */
+function checksCell_(v) {
+  if (!Array.isArray(v) || v.length !== 4) return '';
+  return JSON.stringify(v.map(function (x) { return !!x; }));
 }
 
 function readDividends_(ss) {
@@ -363,16 +488,37 @@ function readGurus_(ss) {
   rows.forEach(function(r){
     var title = String(r[1] || '').trim();
     if (!title) return;
-    out.push({
+    var rec = {
       id: String(r[5] || '') || ('g' + out.length),
       author: String(r[0] || '').trim() || '아카이브',
       title: title,
       tags: splitList_(r[2]),
       points: String(r[3] || '').split(' / ').map(function(s){ return s.trim(); }).filter(Boolean),
       src: String(r[4] || '')
-    });
+    };
+    /* v1.6.0 — 트리거·발췌·링크. 옛 시트에는 이 열이 없어 빈칸이고, 그때는 값을 넣지 않습니다. */
+    var trig = r.length > 6 ? r[6] : '';
+    if (trig !== '' && trig !== null && trig !== undefined) rec.triggers = parseTriggers_(trig);
+    var excerpt = r.length > 7 ? r[7] : '';
+    if (excerpt !== '' && excerpt !== null && excerpt !== undefined) rec.excerpt = String(excerpt);
+    var url = r.length > 8 ? r[8] : '';
+    if (url !== '' && url !== null && url !== undefined) rec.url = String(url);
+    out.push(rec);
   });
   return out;
+}
+
+/** 트리거 열 → ['과열 매수', '추격매수'] — JSON 배열과 쉼표 표기 모두 받습니다. */
+function parseTriggers_(v) {
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return [];
+  if (s.charAt(0) === '[') {
+    try {
+      var a = JSON.parse(s);
+      if (Array.isArray(a)) return a.map(function (x) { return String(x).trim(); }).filter(Boolean);
+    } catch (e) {}
+  }
+  return splitList_(s);
 }
 
 function readCurve_(ss) {
@@ -1463,6 +1609,28 @@ function cachePut_(k, o) {
 /* ------------------------------------------------------------------ 자가 진단 */
 
 /**
+ * 이 시트의 탭별 열 상태 — 새 열(v1.6.0)이 붙었는지 확인하는 용도입니다.
+ *   { trades:{tab:'매매기록', cols:16, have:16, missing:[]}, ... }
+ * have < cols 이면 아직 저장을 한 번 하지 않아 머리글이 덧붙지 않은 상태입니다.
+ */
+function schema_() {
+  var ss = ss_();
+  var out = {};
+  Object.keys(TABS).forEach(function (k) {
+    var sh = ss.getSheetByName(TABS[k]);
+    if (!sh) { out[k] = null; return; }
+    var row = sh.getRange(1, 1, 1, HEADERS[k].length).getValues()[0];
+    var have = 0, missing = [];
+    for (var i = 0; i < HEADERS[k].length; i++) {
+      if (String(row[i] || '').trim() === HEADERS[k][i]) have += 1;
+      else missing.push(HEADERS[k][i]);
+    }
+    out[k] = { tab: TABS[k], cols: HEADERS[k].length, have: have, missing: missing };
+  });
+  return out;
+}
+
+/**
  * 외부 소스가 이 스크립트에서 실제로 열리는지 확인합니다.
  *   .../exec?action=diag
  * 시세 탭 종목 3개로 종목코드 표·야후·네이버를 차례로 시험하고 결과만 돌려 줍니다.
@@ -1483,7 +1651,7 @@ function probeUrl_(url) {
 function diag_() {
   var ss = ss_();
   var names = tradeNames_(ss).slice(0, 3);
-  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString(), sources: {}, rawProbe: {}, sample: [] };
+  var out = { ok: true, app: 'stocknote', version: BACKEND_VERSION, now: new Date().toISOString(), sources: {}, rawProbe: {}, sample: [], schema: schema_() };
   out.rawProbe.krx = probeUrl_(KRX_CODES_URL);
   out.rawProbe.yahoo = probeUrl_(YAHOO_HOSTS[0] + '/v8/finance/chart/005930.KS?range=1d&interval=1d');
   var t0 = Date.now();
@@ -1534,7 +1702,8 @@ function saveAll_(req) {
     var divs = Array.isArray(data.dividends) ? data.dividends : [];
     var settings = data.settings || {};
 
-    if (!clear && trades.length === 0 && divs.length === 0 && num_(settings.principal) <= 0) {
+    if (!clear && trades.length === 0 && divs.length === 0 && num_(settings.principal) <= 0 &&
+        !(Array.isArray(data.cashflows) && data.cashflows.length)) {
       return { ok: false, error: '빈 데이터라 기존 시트를 지우지 않았습니다. (정말 비울 때만 clear:true)' };
     }
 
@@ -1542,7 +1711,8 @@ function saveAll_(req) {
     writeDividends_(ss, divs);
     writeGurus_(ss, Array.isArray(data.gurus) ? data.gurus : []);
     writeCurve_(ss, Array.isArray(data.curve) ? data.curve : []);
-    writeSettings_(ss, settings, data.prices || {}, data.sectors || {}, data.customReasons || {});
+    writeSettings_(ss, settings, data.prices || {}, data.sectors || {}, data.customReasons || {},
+      Array.isArray(data.cashflows) ? data.cashflows : []);
     writePrices_(ss, data.prices || {});
 
     /* v1.3.0 — 저장 직후 시세·배당도 같이 맞춰 둡니다. 실패해도 저장 결과는 그대로 돌려 줍니다. */
@@ -1583,7 +1753,9 @@ function writeTrades_(ss, list) {
       FUND_TO_KR[t.funding] || '현금',
       (t.reasons || []).join(', '),
       t.mood || '보통', t.horizon || '중기',
-      t.rule || '', t.memo || '', t.id || ''
+      t.rule || '', t.memo || '', t.id || '',
+      /* v1.6.0 — 확신도·자가점검·규율점수. 값이 없으면 빈칸으로 두고 옛 시트와 같은 모양을 유지합니다. */
+      cellNum_(t.confidence), checksCell_(t.checks), cellNum_(t.disciplineScore)
     ];
   });
   sh.getRange(2, 1, rows.length, HEADERS.trades.length).setValues(rows);
@@ -1635,7 +1807,9 @@ function writeGurus_(ss, list) {
   var rows = list.map(function(g){
     return [
       g.author || '', g.title || '', (g.tags || []).join(', '),
-      (g.points || []).join(' / '), g.src || '', g.id || ''
+      (g.points || []).join(' / '), g.src || '', g.id || '',
+      /* v1.6.0 — 트리거·발췌·링크 */
+      (g.triggers || []).join(', '), g.excerpt || '', g.url || ''
     ];
   });
   sh.getRange(2, 1, rows.length, HEADERS.gurus.length).setValues(rows);
@@ -1649,13 +1823,18 @@ function writeCurve_(ss, list) {
   sh.getRange(2, 1, rows.length, HEADERS.curve.length).setValues(rows);
 }
 
-function writeSettings_(ss, s, prices, sectors, customReasons) {
+function writeSettings_(ss, s, prices, sectors, customReasons, cashflows) {
   var sh = ensureHeader_(tab_(ss, TABS.settings, HEADERS.settings), HEADERS.settings);
   clearBody_(sh, HEADERS.settings.length);
   var rows = SETTING_KEYS.map(function(pair){ return [pair[1], num_(s[pair[0]]), pair[2]]; });
-  rows.push(['종목시세', JSON.stringify(prices || {}), '앱이 저장한 현재가(JSON)']);
-  rows.push(['종목섹터', JSON.stringify(sectors || {}), '앱에서 직접 고른 종목별 섹터(JSON)']);
-  rows.push(['이유태그', JSON.stringify(customReasons || {}), '앱에서 +직접 입력으로 넣은 이유 태그(JSON)']);
+  rows.push([SETTING_JSON.prices, JSON.stringify(prices || {}), '앱이 저장한 현재가(JSON)']);
+  rows.push([SETTING_JSON.sectors, JSON.stringify(sectors || {}), '앱에서 직접 고른 종목별 섹터(JSON)']);
+  rows.push([SETTING_JSON.customReasons, JSON.stringify(customReasons || {}), '앱에서 +직접 입력으로 넣은 이유 태그(JSON)']);
+  /* v1.6.0 — 입출금 원장. 날짜·구분(in/out)·금액·메모만 JSON 으로 담습니다. */
+  rows.push([SETTING_JSON.cashflows, JSON.stringify((Array.isArray(cashflows) ? cashflows : []).map(function(x){
+    return { id: String((x && x.id) || ''), date: (x && x.date) || '', type: (x && x.type) === 'out' ? 'out' : 'in',
+             amount: num_(x && x.amount), memo: String((x && x.memo) || '') };
+  })), '앱의 입출금 원장(JSON) — 날짜·구분·금액·메모']);
   rows.push(['앱연결시각', new Date().toISOString(), '앱이 마지막으로 저장한 시각']);
   sh.getRange(2, 1, rows.length, 3).setValues(rows);
 }
@@ -1706,7 +1885,8 @@ function writePrices_(ss, prices) {
 function num_(v) {
   if (v === null || v === undefined || v === '') return 0;
   if (typeof v === 'number') return isFinite(v) ? v : 0;
-  var n = Number(String(v).replace(/[,\s원₩]/g, ''));
+  /* 유니코드 마이너스(−)·전각 마이너스(－)도 부호로 읽습니다. */
+  var n = Number(String(v).replace(/[,\s원₩]/g, '').replace(/[−－]/g, '-'));
   return isFinite(n) ? n : 0;
 }
 
