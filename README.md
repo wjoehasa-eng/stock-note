@@ -42,7 +42,9 @@
 ```
 sh work/stock-note/deploy.sh      # main → gh-pages 배포 (gh api pages)
 python3 test/privacy_check.py     # 개인정보 0% 검사 (커밋 전 필수)
-python3 test/sync_v32_check.py    # 시트 동기화 시험(Playwright, mock)
+python3 test/v4_smoke_check.py    # v4 구조·추이·브리핑·시뮬레이터 점검(Playwright, 익명 데모)
+python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업)
+# test/sync_v32_check.py 등 v3.x 시험은 v3.2 화면 기준의 역사 기록입니다.
 ```
 - git `user.name` / `user.email` 은 `wjoehasa-eng` / `wjoehasa-eng@users.noreply.github.com` (noreply).
 - 데이터는 `localStorage` (`stocknote.data.v1`, `stocknote.mirror.v1`, `stocknote.url`, `stocknote.theme`, `stocknote.demo`, `stocknote.backup`)에만 저장된다.
