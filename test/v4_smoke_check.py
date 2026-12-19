@@ -1,4 +1,4 @@
-"""주식노트 v4.1 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
+"""주식노트 v4.1.1 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
 
     python3 test/v4_smoke_check.py            # 로컬
     python3 test/v4_smoke_check.py --live     # 라이브(gh-pages) 포함
@@ -6,7 +6,7 @@
 확인: 4탭 렌더 · 고수매칭 탭 제거 · 네이버/자가점검 UI 복원(산/판 이유 칩·확신도·4문항·규율점수) ·
       삭제 잠금(평소 삭제 버튼 0개 → 관리자 모드 ON일 때만) · 성적표 토글 ·
       원금 vs 자산 추이(과거 5년 파란 자산선·기간 칩·툴팁) · 메타인지 브리핑 카드 ·
-      시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v16.
+      시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v17.
 """
 import asyncio, functools, os, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -114,7 +114,7 @@ async def main():
         await check(page, LOCAL, "로컬")
         if "--live" in sys.argv:
             sw = await page.evaluate("async () => (await (await fetch('sw.js', {cache:'no-store'})).text()).match(/stock-note-v\\d+/)?.[0]")
-            ok("live: sw 캐시 v16", sw == "stock-note-v16", sw)
+            ok("live: sw 캐시 v17", sw == "stock-note-v17", sw)
             page2 = await ctx.new_page()
             await check(page2, LIVE, "라이브")
         await b.close()

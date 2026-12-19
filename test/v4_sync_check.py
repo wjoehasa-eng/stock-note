@@ -1,4 +1,4 @@
-"""주식노트 v4.1 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
+"""주식노트 v4.1.1 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
 
     python3 test/v4_sync_check.py
 
@@ -7,6 +7,9 @@
       산/판 이유·확신도·규율점수가 다른 새 기기로 그대로 복원 ·
       평소 삭제 버튼 0개 → 관리자 모드 ON에서만 confirm() 2단계 삭제 ·
       기록 카드·복기 통계 표시.
+      v4.1.1: ① 이미 데이터가 있는 기기의 새로고침(syncLoad(false)) 시트 최신본 반영 ·
+              ② 실데이터 기준일(basis_date) 이전/당일 기록 제외·이후 기록만 합산(이중집계 방지) ·
+              ③ 실측 보정 모드에서 괴리 종목 신규 시트 매도 손익이 탭1·탭3 모두에 합산.
 """
 import asyncio, base64, functools, json, os, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +18,7 @@ from playwright.async_api import async_playwright
 os.environ.setdefault('LD_LIBRARY_PATH', '/workspace/.cache/pwlibs/root/usr/lib/x86_64-linux-gnu')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = int(os.environ.get('STOCKNOTE_PORT', '8795')); BASE = f'http://127.0.0.1:{PORT}/'
 DEMO_PATH = os.path.join(os.path.dirname(os.path.dirname(ROOT)), 'downloads', 'invest_mirror_demo.json')
+REAL_PATH = os.path.join(os.path.dirname(DEMO_PATH), 'invest_mirror_data.json')  # 로컬 전용 실데이터 번들(공개 저장소에 없음)
 MOCK = 'https://mock.local/exec'
 TABS = ['매매기록', '배당공시', '고수매칭', '자산추이', '설정', '시세']
 RES = []
@@ -27,6 +31,16 @@ class Q(SimpleHTTPRequestHandler):
 def serve():
     threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', PORT), functools.partial(Q, directory=ROOT)).serve_forever, daemon=True).start()
 def b64url(s): return base64.urlsafe_b64encode(s.encode()).decode().rstrip('=')
+def kor(n):
+    """앱의 kor() 표기를 파이썬에서 같은 규칙으로 계산(화면 표시 확인용)."""
+    v = float(n or 0); sign = '+' if v > 0 else ('\u2212' if v < 0 else '')
+    a = abs(round(v))
+    if a >= 100000000:
+        eok = a // 100000000; man = round((a % 100000000) / 10000)
+        if man == 10000: eok += 1; man = 0
+        return f'{sign}{eok}\uc5b5' + (f' {man:,}\ub9cc' if man else '')
+    if a >= 10000: return f'{sign}{round(a / 10000):,}\ub9cc'
+    return f'{sign}{a:,}'
 
 SEED = {
     '매매기록': [
@@ -56,19 +70,26 @@ async def main():
     code_gs = open(os.path.join(ROOT, 'apps-script', 'Code.gs'), encoding='utf-8').read()
     mock_js = open(os.path.join(ROOT, 'test', 'mock_gs.js'), encoding='utf-8').read().replace('__CODE_GS_SRC__', json.dumps(code_gs, ensure_ascii=False))
     demo = json.load(open(DEMO_PATH, encoding='utf-8')) if os.path.exists(DEMO_PATH) else None
+    # 기본 시험은 '기준일 이전'에 번들이 만들어진 상황을 흉내 낸다 — 시험 중 오늘 날짜로 입력하는 기록이 합산되도록.
+    # (케이스 ⑦의 이중집계 검사는 원래 기준일인 demo 원본을 그대로 쓴다.)
+    demo_fixture = json.loads(json.dumps(demo, ensure_ascii=False)) if demo else None
+    if demo_fixture: demo_fixture['meta']['basis_date'] = '2020-01-01'
+    real = json.load(open(REAL_PATH, encoding='utf-8')) if os.path.exists(REAL_PATH) else None
     print('익명 데모 번들 시드:', '있음' if demo else '없음(번들 합산 검사는 건너뜀)')
+    print('로컬 전용 실데이터 번들:', '있음' if real else '없음(케이스 ③ 건너뜀)')
 
     async with async_playwright() as p:
         b = await p.chromium.launch()
 
-        async def new_page(seed=None):
+        async def new_page(seed=None, mirror=None):
             ctx = await b.new_context(viewport={'width': 430, 'height': 932}, locale='ko-KR')
             pg = await ctx.new_page()
             errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-            if demo:
-                await pg.add_init_script('try{ if(!localStorage.getItem("stocknote.mirror.v1")) localStorage.setItem("stocknote.mirror.v1", ' + json.dumps(json.dumps(demo, ensure_ascii=False)) + '); }catch(e){}')
+            mir = demo_fixture if mirror is None else mirror
+            if mir:
+                await pg.add_init_script('try{ if(!localStorage.getItem("stocknote.mirror.v1")) localStorage.setItem("stocknote.mirror.v1", ' + json.dumps(json.dumps(mir, ensure_ascii=False)) + '); }catch(e){}')
             boot = mock_js + '\n;(function(){ window.__SN_MOCK.import(' + json.dumps(seed or SEED, ensure_ascii=False) + '); })();'
             await pg.add_init_script(boot)
             async def handler(route):
@@ -187,6 +208,7 @@ async def main():
         dump = {}
         for t in TABS:
             dump[t] = await sheet(pg, t)
+        old_local_raw = await pg.evaluate("() => localStorage.getItem('stocknote.data.v1') || ''")
         await ctx.close()
 
         # ---- 4. 또 다른 새 기기: 같은 시트로 복원 ----
@@ -235,6 +257,104 @@ async def main():
         ok('5 confirm 2번 통과 후에만 삭제', len(st_after_del.get('trades', [])) == 3, len(st_after_del.get('trades', [])))
         ok('5 새 기기 콘솔 오류 0', len(errs2) == 0, errs2[:3])
         await ctx2.close()
+
+        # ---- 6. (v4.1.1) 이미 데이터가 있는 기기: syncLoad(false)로 시트 최신 데이터 반영 ----
+        old_data_raw = old_local_raw
+        old_n = len(json.loads(old_data_raw or '{}').get('trades', []))
+        dump2 = {k: [list(r) for r in rows] for k, rows in dump.items()}
+        buy_row = next((r for r in dump2['매매기록'] if len(r) > 12 and r[2] == '매수' and r[1] == '데모조선'), None)
+        new_row = list(buy_row or [''] * 16)
+        new_row[0] = '2026-12-18'; new_row[11] = '다른 기기에서 추가한 매수'; new_row[12] = 'other-dev-0001'
+        dump2['매매기록'] = dump2['매매기록'] + [new_row]
+        ctx6, pg6, errs6 = await new_page(seed=dump2)
+        await pg6.add_init_script('try{ localStorage.setItem("stocknote.url", ' + json.dumps(MOCK) + '); localStorage.setItem("stocknote.demo", "0"); localStorage.setItem("stocknote.data.v1", ' + json.dumps(old_data_raw) + '); }catch(e){}')
+        await pg6.goto(BASE + 'index.html', wait_until='networkidle')
+        await pg6.wait_for_timeout(1400)
+        st6 = json.loads(await pg6.evaluate("() => localStorage.getItem('stocknote.data.v1') || '{}'"))
+        ids6 = [t.get('id') for t in st6.get('trades', [])]
+        ok('6 이미 데이터가 있는 기기(syncLoad(false))에서 시트 최신 기록 반영', old_n >= 4 and 'other-dev-0001' in ids6 and len(ids6) == old_n + 1, (old_n, len(ids6), ids6[:8]))
+        ok('6 반영 후 앱 상태(데모 아님)', await pg6.evaluate("() => localStorage.getItem('stocknote.demo')") == '0')
+        ok('6 시트 연결 표시(초록 점)', await pg6.evaluate("() => document.querySelector('#syncDot').className") == 'dot on')
+        await pg6.click('#tabbar button[data-view="records"]')
+        await pg6.wait_for_timeout(300)
+        t6 = await pg6.inner_text('#recordsRoot')
+        ok('6 다른 기기에서 추가한 기록이 화면에 표시', '다른 기기에서 추가한 매수' in t6)
+        ok('6 콘솔 오류 0(6)', len(errs6) == 0, errs6[:3])
+        await ctx6.close()
+
+        # ---- 7. (v4.1.1) 기준일(basis_date) 이후 시트 기록만 합산 — 이중 집계 방지 ----
+        if demo:
+            seed_basis = dict(SEED)
+            seed_basis['매매기록'] = [
+                ['날짜','종목명','구분','수량','단가','금액','재원','이유태그','분위기','목표기간','매도조건','메모','ID','확신도','자가점검','규율점수'],
+                ['2026-12-18','데모조선','매도',10,70000,700000,'현금','','보통','장기','','기준일 이전 매도','b-before-0001','3','[]',''],
+                ['2026-12-19','데모조선','매도',10,70000,700000,'현금','','보통','장기','','기준일 당일 매도','b-on-0001','3','[]',''],
+                ['2026-12-20','데모조선','매도',10,80000,800000,'현금','','보통','장기','','기준일 이후 매도','b-after-0001','3','[]',''],
+            ]
+            seed_basis['배당공시'] = [
+                ['종목명','월','주당예상','주당확정','수량','배당기준일','지급일','메모','ID'],
+                ['데모조선',12,180,180,500,'2026-12-01','2026-12-18','기준일 이전 배당','d-before-0001'],
+                ['데모조선',12,180,180,500,'2026-12-10','2026-12-19','기준일 당일 배당','d-on-0001'],
+                ['데모조선',12,180,180,500,'2026-12-15','2026-12-20','기준일 이후 배당','d-after-0001'],
+            ]
+            ctx7, pg7, errs7 = await new_page(seed=seed_basis, mirror=demo)
+            await pg7.goto(BASE + 'index.html#s=' + b64url(MOCK), wait_until='networkidle')
+            await pg7.wait_for_timeout(1300)
+            bv = await pg7.evaluate("""() => { var v = window.__snView; return { tradeCount:v.extraStats.tradeCount, divCount:v.extraStats.divCount,
+                skipped:v.extraStats.skippedBeforeBasis, extraRealized:v.extraStats.extraRealized, extraSell:v.extraStats.extraSell,
+                basis:v.basisDate, isDemoMirror:v.isDemoMirror }; }""")
+            ok('7 실데이터 번들 기준일(2026-12-19) 확인', bv['isDemoMirror'] is False and bv['basis'] == '2026-12-19', bv)
+            ok('7 기준일 이전·당일 매매 제외, 이후 1건만 합산', bv['tradeCount'] == 1 and bv['extraSell'] == 800000 and bv['extraRealized'] == -200000, bv)
+            ok('7 기준일 이전·당일 배당 제외, 이후 1건만 합산', bv['divCount'] == 1, bv)
+            ok('7 중복 제외된 기준일 이전·당일 기록 4건', bv['skipped'] == 4, bv)
+            s7 = await pg7.inner_text('#scoreRoot')
+            ok('7 성적표 합산에도 기준일 이후 매도만 반영(+1,610만)', '+1,610\ub9cc' in s7, s7[:160])
+            await pg7.click('#tabbar button[data-view="records"]')
+            await pg7.wait_for_timeout(300)
+            t7 = await pg7.inner_text('#recordsRoot')
+            ok('7 기록 탭에 기준일 이후 합산·중복 제외 안내', '기준일(2026-12-19) 이후 시트 매매 1건 · 확정 배당 1건' in t7 and '기준일 이전 4건 중복 제외' in t7, t7[:160])
+            ok('7 콘솔 오류 0(7)', len(errs7) == 0, errs7[:3])
+            await ctx7.close()
+
+        # ---- 8. (v4.1.1) 실측 보정 모드: 괴리 종목 신규 시트 매도 손익이 탭1·탭3 모두에 합산 ----
+        if real:
+            GAP_NAME = 'SNT다이내믹스'
+            snt = next((s for s in real['stocks'] if s.get('name') == GAP_NAME), None)
+            disc = next((d for d in (real.get('namu_verified') or real.get('discrepancies') or []) if d.get('name') == GAP_NAME and (d.get('status') == 'gap' or (not d.get('status') and d.get('gap_won')))), None)
+            add_qty, add_price = 10, 60000
+            if snt and disc and disc.get('namu_net_won') is not None:
+                add = (add_price - float(snt.get('avg_price_won') or 0)) * add_qty
+                base_adj = float(real['portfolio']['adjusted']['realized_pnl_won']); base_app = float(real['portfolio']['app']['realized_pnl_won'])
+                seed_snt = {k: v for k, v in SEED.items() if k not in ('매매기록', '배당공시')}
+                seed_snt['매매기록'] = [
+                    ['날짜','종목명','구분','수량','단가','금액','재원','이유태그','분위기','목표기간','매도조건','메모','ID','확신도','자가점검','규율점수'],
+                    ['2026-12-20', GAP_NAME, '매도', add_qty, add_price, add_qty * add_price, '현금', '목표수익 도달', '보통', '장기', '', '신규 시트 매도 검증', 'snt-after-0001', '3', '[]', '75'],
+                ]
+                seed_snt['배당공시'] = [SEED['배당공시'][0]]
+                ctx8, pg8, errs8 = await new_page(seed=seed_snt, mirror=real)
+                await pg8.goto(BASE + 'index.html#s=' + b64url(MOCK), wait_until='networkidle')
+                await pg8.wait_for_timeout(1400)
+                exp_adj = base_adj + add; exp_app = base_app + add; exp_row = float(disc['namu_net_won']) + add
+                await pg8.click('#scoreSeg button[data-mode="adjusted"]')
+                await pg8.wait_for_timeout(250)
+                s8 = await pg8.inner_text('#scoreRoot')
+                ok('8 탭1(성적표) 실측 보정 실현수익에 신규 매도 손익 합산', '실현수익 · 실측 보정' in s8 and kor(exp_adj) in s8, (kor(exp_adj), s8[:120]))
+                num8 = await pg8.evaluate("""() => { var v = window.__snView;
+                    var row = v.realized_by_stock.filter(function(x){ return x.name === 'SNT다이내믹스'; })[0] || null;
+                    return { appReal:v.portfolio.app.realized_pnl_won, adjReal:v.portfolio.adjusted.realized_pnl_won,
+                             rowVal: row ? row.realized_pnl_won : null, rowAdd: row ? (row._sheetAdd || 0) : null, extraReal:v.extraStats.extraRealized }; }""")
+                ok('8 포트폴리오 실현손익(앱·실측 보정) 모두 신규 손익 포함', abs(num8['appReal'] - exp_app) < 1 and abs(num8['adjReal'] - exp_adj) < 1 and abs(num8['extraReal'] - add) < 1, num8)
+                ok('8 괴리 종목 realized_by_stock에 신규 시트 손익(_sheetAdd) 합산', num8['rowVal'] is not None and abs(num8['rowVal'] - (float(disc['domino_realized_won']) + add)) < 1 and abs(num8['rowAdd'] - add) < 1, num8)
+                await pg8.click('#tabbar button[data-view="mirror"]')
+                await pg8.wait_for_timeout(300)
+                await pg8.fill('#rzSearch', GAP_NAME)
+                await pg8.wait_for_timeout(250)
+                rz8 = await pg8.inner_text('#rzList')
+                ok('8 탭3(거울) 종목 목록에 보정값+신규 손익 표시', GAP_NAME in rz8 and '실측보정' in rz8 and '주식노트' in rz8 and kor(exp_row) in rz8, rz8[:200])
+                ok('8 콘솔 오류 0(8)', len(errs8) == 0, errs8[:3])
+                await ctx8.close()
+            else:
+                print('케이스 ③ 건너뜀 — 실데이터 번들에서 괴리 종목을 찾지 못함')
         await b.close()
     fails = [r for r in RES if not r[1]]
     print(f'\nTOTAL {len(RES)} PASS {len(RES)-len(fails)} FAIL {len(fails)}')

@@ -1,4 +1,4 @@
-# 주식노트 (stock-note) v4.1.0
+# 주식노트 (stock-note) v4.1.1
 
 매매·배당을 기록하고, 5년 투자 기록으로 나의 매매 습관을 비춰 보는 설치형 웹앱(PWA).
 **공개 저장소에는 실제 계좌 금액·종목·거래내역이 전혀 없다.** 기본 상태는 익명 데모 데이터이고,
@@ -7,6 +7,15 @@
 - 라이브: <https://wjoehasa-eng.github.io/stock-note/> (데모 `?demo=1`)
 - 소스: `index.html`(단일 파일: HTML+CSS+JS) · `sw.js` · `manifest.webmanifest` · 아이콘 · `krx-codes.json`
 - 백엔드(비공개 시트에 붙이는 Apps Script): `apps-script/Code.gs` **v1.6.0**
+
+## v4.1.1 — 동기화·이중집계 방지 패치 (제미나이 교차검토 반영)
+- **다중 기기 동기화**: 이미 데이터가 있는 기기(`state.demo === false`)도 시작 시 `syncLoad(false)`로 시트 최신본을 반영하고, 시트 연결 성공 시 `autoRefreshPrices()`를 실행.
+- **기준일(`basis_date`) 체크**: 실데이터 번들(`mirrorReal`)에 섞여 있을 수 있는 시트 기록을 `basis_date` 이후 것만 합산(배당은 지급일 기준, 없으면 배당기준일) — 기준일 이전·당일 기록의 이중 집계 방지. 기록 탭에 `기준일(YYYY-MM-DD) 이후 … (기준일 이전 N건 중복 제외)` 안내.
+- **실측 보정 모드 합산**: 괴리 종목의 `effectiveRealized()` 값에 `_sheetAdd`(기준일 이후 신규 시트 매도 손익)를 더해 탭 1(성적표)과 탭 3(거울) 수치가 일치.
+- **동기화 대기 점**: `setDot('wait')`가 `.dot.wait`(노란 점)을 표시.
+- **설정 모달 → 번들 불러오기**: 파일을 불러오면 모달을 닫고 화면 갱신.
+- **추이 차트 툴팁**: `원금 대비 차이`의 빈 삼항 연산자를 제거하고 양/음 색상 클래스를 적용.
+- **서비스 워커**: v4.0에서 깨졌던 헤더 주석 문법을 고치고 캐시를 `stock-note-v17`로 올림.
 
 ## v4.1.0 — 뇌동매매 방지 매매기록·복기 복원 + 삭제 잠금 + 과거 5년 파란 자산선
 
@@ -23,7 +32,7 @@
 - **시트 기록 반영**: `/exec action=load` 의 `매매기록`·`배당공시`를 목록에 빠짐없이 표시하고 성적표·타임라인·거울에 합산. 탭 2 상단에 동기화 상태·건수 배지(`🟢 시트 동기화 · 매매 N · 배당 M`). 시트 기록이 있으면 5년 번들(실제·데모)과 관계없이 항상 합산한다.
 - **파란 자산선**: 번들 `trend_series`(주별 `{date, principal_won, asset_won}`)로 과거 5년 자산선을 그리고, 시트 `자산추이` 실측 스냅샷이 쌓이면 이어 붙인다. 그래프 하단에 `파란선: N종목 과거 주가 기반 추정 추이 (시트 기록 시 실측 자동 연결)` 안내.
 - **보안**: 저장소에는 익명 데모 번들(가상 종목·가상 `trend_series`)만 내장. 실제 번들은 절대 커밋하지 않는다.
-- 서비스 워커 캐시 `stock-note-v16`.
+- 서비스 워커 캐시 `stock-note-v17`.
 
 ### 5년 번들(.json) 형식 (투자 거울)
 `meta / portfolio(app·adjusted·detail·implied) / discrepancies / namu_verified / yearly / dividends(by_year·recent3) / stocks / patterns(concentration·turnover·stop_loss_reentry·high_price_chasing·etf_vs_single) / realized_by_stock / trend_series(선택) / trend_meta(선택)`
@@ -42,8 +51,8 @@
 ```
 sh work/stock-note/deploy.sh      # main → gh-pages 배포 (gh api pages)
 python3 test/privacy_check.py     # 개인정보 0% 검사 (커밋 전 필수)
-python3 test/v4_smoke_check.py    # v4.1 구조·복원·삭제 잠금·파란 자산선·브리핑·시뮬레이터 점검(Playwright, 익명 데모)
-python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제)
+python3 test/v4_smoke_check.py    # v4.1.1 구조·복원·삭제 잠금·파란 자산선·브리핑·시뮬레이터 점검(Playwright, 익명 데모; --live 포함)
+python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제·v4.1.1 동기화/기준일/실측 보정)
 # test/sync_v32_check.py 등 v3.x 시험은 v3.2 화면 기준의 역사 기록입니다.
 ```
 - git `user.name` / `user.email` 은 `wjoehasa-eng` / `wjoehasa-eng@users.noreply.github.com` (noreply).
@@ -53,3 +62,4 @@ python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs
 - v1.0(11-24) 토스 스타일 단일 HTML → v1.1 PWA → v1.2 초기보유 → v2.0 매매 복기 → v2.1~2.3 시세·배당 자동 → v3.1~3.2 규율·동기화(Code.gs v1.6.0)
 - v4.0.0 고수매칭·자가점검 제거, 투자 거울 통합(성적표·매매·배당 기록·메타인지 거울·시뮬레이터), 원금 vs 자산 추이, 종합 메타인지 브리핑
 - **v4.1.0** 뇌동매매 방지 매매기록·복기 복원(고수매칭만 제외), 삭제 잠금(관리자 모드 + confirm 2단계), 시트 기록 반영·동기화 배지, 과거 5년 파란 자산선(`trend_series`)
+- **v4.1.1** 다중 기기 동기화(`syncLoad(false)`) · 기준일(`basis_date`) 이후 시트 기록만 합산(이중집계 방지) · 실측 보정 괴리 종목 신규 매도 손익 합산 · `.dot.wait` · 번들 불러오기 후 모달 닫기 · 툴팁 빈 삼항 정리 · sw 헤더 수정 및 `stock-note-v17`

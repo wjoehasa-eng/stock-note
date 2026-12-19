@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  주식노트 (stock-note) v4.1.0 — 뇌동매매 방지 매매기록·복기 복원 + 삭제 잠금(관리자 모드) + 5년 투자 거울(성적표/메타인지/시뮬레이터)
+  주식노트 (stock-note) v4.1.1 — 뇌동매매 방지 매매기록·복기 복원 + 삭제 잠금(관리자 모드) + 5년 투자 거울(성적표/메타인지/시뮬레이터)
   · v3.2 / Code.gs v1.6.0 100% 하위 호환
     - 구글 시트 형식 그대로: 매매기록(16열: 확신도·자가점검·규율점수 포함)·배당공시(9열)·고수매칭(9열, 화면에는 숨김)·자산추이·설정·시세
     - localStorage('stocknote.data.v1', 'stocknote.url', 'stocknote.theme', 'stocknote.demo', 'stocknote.backup') 유지
@@ -19,7 +19,7 @@
 <meta name="theme-color" content="#E9EEF4">
 <meta name="description" content="매매 기록·배당·5년 투자 거울(성적표·메타인지·시뮬레이터)을 한곳에. 기록은 이 기기와 내 구글 시트에만 저장됩니다.">
 <meta name="robots" content="noindex, nofollow">
-<title>주식노트 v4.1</title>
+<title>주식노트 v4.1.1</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -595,7 +595,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
   <div class="wrap tbinner">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span>
-      <span>주식노트</span><span class="ver">v4.1</span>
+      <span>주식노트</span><span class="ver">v4.1.1</span>
     </div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="score" class="on">성적표</button>
@@ -669,7 +669,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
 /* ========================================================== 0. 상수 · 유틸 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
 var MIRROR_KEY = 'stocknote.mirror.v1';
-var APP_VERSION = '4.1.0';
+var APP_VERSION = '4.1.1';
 var SS_VIEW = 'stocknote.view';
 var TABS = ['score', 'records', 'mirror', 'sim'];
 /* v3.2 뇌동매매 방지 상수 복원 (고수매칭 아카이브 제외) */
@@ -871,6 +871,7 @@ function handleBundleFile(file){
     try { localStorage.setItem(MIRROR_KEY, JSON.stringify(parsed)); } catch(e){ toast('저장 공간이 부족해 이번 세션에만 유지됩니다.'); }
     if (state.demo && !state.url) state.data = emptyData();
     state.tlCode = null; state.simCode = null; state.simAddMan = 0; state.simTarget = null; state.scoreMode = 'app';
+    closeSheet();
     renderActive();
     toast('5년 데이터 번들을 불러왔어요 (이 기기에만 저장)');
   };
@@ -902,17 +903,28 @@ var state = {
 };
 
 /* ========================================================== 4. 합산 뷰 (5년 번들 + 시트 기록 + 실시간 시세) */
-function collectExtras(data){
-  var trades = [], divTrades = [], divRows = [];
+function collectExtras(data, cutoffDate){
+  var trades = [], divTrades = [], divRows = [], skipped = 0;
+  var cut = (cutoffDate && /^\d{4}-\d{2}-\d{2}$/.test(cutoffDate)) ? cutoffDate : '';
   (data.trades || []).forEach(function(t){
     if (!t || !t.name) return;
-    if (t.side === 'buy' || t.side === 'sell') trades.push(t);
-    else if (t.side === 'div') divTrades.push(t);
+    var td = String(t.date || '').slice(0, 10);
+    if (t.side === 'buy' || t.side === 'sell'){
+      if (cut && /^\d{4}-\d{2}-\d{2}$/.test(td) && td <= cut){ skipped++; return; }
+      trades.push(t);
+    } else if (t.side === 'div'){
+      if (cut && /^\d{4}-\d{2}-\d{2}$/.test(td) && td <= cut){ skipped++; return; }
+      divTrades.push(t);
+    }
   });
   (data.dividends || []).forEach(function(d){
-    if (d && d.name && d.confirmedPer != null && d.confirmedPer !== '' && num(d.confirmedPer) > 0 && num(d.qty) > 0) divRows.push(d);
+    if (d && d.name && d.confirmedPer != null && d.confirmedPer !== '' && num(d.confirmedPer) > 0 && num(d.qty) > 0){
+      var dd = String(d.payDate || d.exDate || '').slice(0, 10);
+      if (cut && /^\d{4}-\d{2}-\d{2}$/.test(dd) && dd <= cut){ skipped++; return; }
+      divRows.push(d);
+    }
   });
-  return { trades: trades, divTrades: divTrades, divRows: divRows };
+  return { trades: trades, divTrades: divTrades, divRows: divRows, skipped: skipped };
 }
 function makeSyntheticStock(t){
   return { code:'rec:' + String(t.name || ''), name:String(t.name), market:'KR', shares_held:0, principal_won:0, valuation_won:0,
@@ -956,7 +968,8 @@ function computeTurnover(yearly, base){
 function buildView(){
   var m = state.mirror || DEMO_MIRROR;
   var pf = m.portfolio;
-  var rawExtras = collectExtras(state.data);
+  var cutoffDate = (state.mirrorReal && m.meta && m.meta.basis_date) ? String(m.meta.basis_date).slice(0, 10) : '';
+  var rawExtras = collectExtras(state.data, cutoffDate);
   var hasSheetExtras = !!(rawExtras.trades.length || rawExtras.divTrades.length || rawExtras.divRows.length);
   /* 시트에 매매·배당 기록이 있으면 번들(실제 번들·데모)과 관계없이 항상 합산한다 — 기록이 화면에서 빠지지 않게 */
   var mergeExtras = state.mirrorReal || state.demo || hasSheetExtras;
@@ -1169,7 +1182,7 @@ function buildView(){
     namu_verified: m.namu_verified || [], discrepancies: m.discrepancies || [], patterns: patterns,
     trend_series: Array.isArray(m.trend_series) ? m.trend_series : [],
     basisDate: (m.meta && m.meta.basis_date) || '', isDemoMirror: !state.mirrorReal,
-    extraStats: { tradeCount: extraTradeCount, sellCount: extraSellCount, divCount: extraDivCount, extraRealized: extraRealized, extraBuy: extraBuy, extraSell: extraSell,
+    extraStats: { tradeCount: extraTradeCount, sellCount: extraSellCount, divCount: extraDivCount, skippedBeforeBasis: rawExtras.skipped || 0, extraRealized: extraRealized, extraBuy: extraBuy, extraSell: extraSell,
       extraDivGross: extraDivGross, extraDivNet: extraDivNet, liveCount: liveCount, liveAt: state.data.priceAt || '', mergeOn: mergeExtras },
     stats: { trades: tradeTotal }
   };
@@ -1599,7 +1612,7 @@ function paintTrend(){
       (ap
         ? ('<div><span class="tk">' + (ap.est ? '자산(추정)' : '자산(실측)') + '</span><span class="tv2">' + esc(won(ap.total)) + '</span></div>')
         : ('<div><span class="tk">누적손익(추정)</span><span class="tv2">' + esc(signedWon(aux.gain)) + '</span></div>')) +
-      '<div><span class="tk">원금 대비 차이</span><span class="tv2 ' + (diffAmt > 0 ? '' : '') + '">' + esc(signedWon(diffAmt)) + '</span></div>';
+      '<div><span class="tk">원금 대비 차이</span><span class="tv2 ' + cls(diffAmt) + '">' + esc(signedWon(diffAmt)) + '</span></div>';
     tip.innerHTML = html;
     tip.classList.add('on');
     var bw = box.clientWidth, tw = tip.offsetWidth;
@@ -1861,7 +1874,7 @@ function renderRecords(v){
   if (!stocks.some(function(s){ return s.code === state.tlCode; })) state.tlCode = stocks[0] ? stocks[0].code : null;
   var s = stocks.filter(function(x){ return x.code === state.tlCode; })[0] || stocks[0];
   var mergeLine = ext.mergeOn
-    ? (state.mirrorReal ? ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 5년 번들에 합산 중') : (state.demo ? '데모 기록을 익명 데모 번들에 합산 중' : ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 합산 중 (5년 번들을 불러오면 성적표가 내 기록으로 바뀝니다)')))
+    ? (state.mirrorReal ? ('기준일(' + (v.basisDate || '-') + ') 이후 시트 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 5년 번들에 합산 중' + (ext.skippedBeforeBasis ? ' (기준일 이전 ' + ext.skippedBeforeBasis + '건 중복 제외)' : '')) : (state.demo ? '데모 기록을 익명 데모 번들에 합산 중' : ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 합산 중 (5년 번들을 불러오면 성적표가 내 기록으로 바뀝니다)')))
     : '5년 데이터 번들(.json)을 불러오면 시트에 기록한 매매·배당이 자동으로 합산됩니다';
 
   var tlHTML = '';
@@ -2248,7 +2261,7 @@ function effectiveRealized(v){
     });
   }
   var list = v.realized_by_stock.map(function(x){
-    if (isAdj && gapMap[String(x.name)] != null) return Object.assign({}, x, { realized_pnl_won:gapMap[String(x.name)], _adjusted:true, _orig_pnl_won:x.realized_pnl_won });
+    if (isAdj && gapMap[String(x.name)] != null) return Object.assign({}, x, { realized_pnl_won:gapMap[String(x.name)] + num(x._sheetAdd), _adjusted:true, _orig_pnl_won:x.realized_pnl_won });
     return Object.assign({}, x);
   });
   if (isAdj){ list.sort(function(a, b){ return b.realized_pnl_won - a.realized_pnl_won; }); list.forEach(function(x, i){ x.rank = i + 1; }); }
@@ -2666,8 +2679,8 @@ function syncLoad(force){
     var hasData = (inc && ((inc.trades || []).length || (inc.dividends || []).length || (inc.curve || []).length)) || num(inc && inc.settings && inc.settings.principal) > 0;
     PULL_OK = true; REMOTE_NONEMPTY = !isEmptyStockData(inc);
     var applied = false;
-    if (hasData && (force || state.demo)){
-      if (state.data.trades.length) try { localStorage.setItem('stocknote.backup', JSON.stringify({ at:new Date().toISOString(), data:state.data })); } catch(e){}
+    if (hasData){
+      if (state.data.trades.length && !state.demo) try { localStorage.setItem('stocknote.backup', JSON.stringify({ at:new Date().toISOString(), data:state.data })); } catch(e){}
       state.data = normalizeData(mergeLocalExtras(inc));
       state.demo = false; store();
       try { localStorage.setItem('stocknote.demo', '0'); } catch(e){}
@@ -2702,7 +2715,7 @@ function restoreBackup(){
   state.data = normalizeData(b.data); state.demo = false; PULL_OK = true;
   persist(); renderActive(); closeSheet(); toast('이전 기록으로 되돌렸습니다.');
 }
-function setDot(k, t){ var d = $('#syncDot'); if (!d) return; d.className = 'dot' + (k === 'on' ? ' on' : (k === 'err' ? ' err' : '')); d.title = t || ''; }
+function setDot(k, t){ var d = $('#syncDot'); if (!d) return; d.className = 'dot' + (k === 'on' ? ' on' : (k === 'err' ? ' err' : (k === 'wait' ? ' wait' : ''))); d.title = t || ''; }
 var SERVER_VERSION = '';
 function noteServerVersion(res){ if (res && res.version) SERVER_VERSION = String(res.version); }
 function cmpVer(a, b){
@@ -2907,7 +2920,7 @@ function init(){
   $$('#pillTabs button, #tabbar button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-view') === state.view); });
   renderActive();
   initInstall();
-  if (state.url && !forcedDemo) syncLoad(false).then(function(r){ if (r && r.applied) autoRefreshPrices(); if (window.LoadGate) window.LoadGate.done(); });
+  if (state.url && !forcedDemo) syncLoad(false).then(function(r){ if (r && !r.error) autoRefreshPrices(); if (window.LoadGate) window.LoadGate.done(); });
   else { if (window.LoadGate) window.LoadGate.done(); }
   if ('serviceWorker' in navigator){
     window.addEventListener('load', function(){
