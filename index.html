@@ -373,7 +373,8 @@ textarea.inp{height:auto;min-height:78px;padding:11px 13px;resize:vertical;line-
 .warn-body{font-size:13.5px;font-weight:600;color:var(--ink);margin-top:6px;line-height:1.5}
 .cmp-box{margin-top:10px;background:var(--card);border:1px solid var(--card-line);border-radius:12px;padding:10px 12px}
 .cmp-line{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:13.5px;font-weight:600;color:var(--ink2)}
-.cmp-line b{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
+.cmp-line b{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.cmp-line span{min-width:0}
 .warn ul{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--ink2);line-height:1.6;font-weight:500}
 .basis-note{font-size:13px;color:var(--ink2);margin-top:8px;font-weight:500;line-height:1.5}
 .ok-note{background:var(--green-weak);border:1px solid var(--green-line);border-radius:16px;padding:14px 15px;margin-bottom:14px}
@@ -1249,7 +1250,7 @@ function renderScore(v){
       : ('평가손익률 ' + pctS(app.unrealized_pct, 2) + ' · 합계 = 평가 + 실현 + 배당(세전)')) + '</span>' +
     '<div class="tiles">' +
       '<div class="tile"><div class="tl">평가손익</div><div class="tv ' + cls(app.unrealized_pnl_won) + '">' + kor(app.unrealized_pnl_won, { sign:true }) + '</div><div class="ts">' + pctS(app.unrealized_pct, 2) + ' · 평가 ' + kor(imp.valuation_won) + '</div></div>' +
-      '<div class="tile' + (isAdj ? ' hl-blue' : '') + '"><div class="tl">실현수익' + (isAdj ? ' <span class="badge badge-adj">보정</span>' : '') + '</div><div class="tv ' + cls(real) + '">' + kor(real, { sign:true }) + '</div><div class="ts">' + (isAdj ? '도미노 ' + kor(app.realized_pnl_won, { sign:true }) : '도미노 표시') + '</div></div>' +
+      '<div class="tile' + (isAdj ? ' hl-blue' : '') + '"><div class="tl">실현수익' + (isAdj ? ' · 실측' : '') + '</div><div class="tv ' + cls(real) + '">' + kor(real, { sign:true }) + '</div><div class="ts">' + (isAdj ? '도미노 ' + kor(app.realized_pnl_won, { sign:true }) : '도미노 표시') + '</div></div>' +
       '<div class="tile' + (isAdj ? ' hl-green' : '') + '"><div class="tl">' + (isAdj ? '배당금 (세후)' : '배당금 (세전)') + '</div><div class="tv green">' + kor(div, { sign:true }) + '</div><div class="ts">' + (isAdj ? '세전 ' + kor(v.dividends.total_gross_won) + ' · 원천징수 ' + kor(v.dividends.tax_won) : '세전 누적 · ' + fmt(v.dividends.entries) + '건') + '</div></div>' +
     '</div>' +
     '<div class="gauge-wrap">' +
