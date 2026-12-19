@@ -1,4 +1,4 @@
-"""주식노트 v4.1.1 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
+"""주식노트 v4.2.0 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
 
     python3 test/v4_sync_check.py
 
@@ -10,6 +10,7 @@
       v4.1.1: ① 이미 데이터가 있는 기기의 새로고침(syncLoad(false)) 시트 최신본 반영 ·
               ② 실데이터 기준일(basis_date) 이전/당일 기록 제외·이후 기록만 합산(이중집계 방지) ·
               ③ 실측 보정 모드에서 괴리 종목 신규 시트 매도 손익이 탭1·탭3 모두에 합산.
+      v4.2.0: 메타인지 거울 4서브탭 · 실현손익은 「자본·업종」 서브탭에서 확인 · 범위 배지(상세 FIFO / 전체).
 """
 import asyncio, base64, functools, json, os, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -346,6 +347,10 @@ async def main():
                 ok('8 포트폴리오 실현손익(앱·실측 보정) 모두 신규 손익 포함', abs(num8['appReal'] - exp_app) < 1 and abs(num8['adjReal'] - exp_adj) < 1 and abs(num8['extraReal'] - add) < 1, num8)
                 ok('8 괴리 종목 realized_by_stock에 신규 시트 손익(_sheetAdd) 합산', num8['rowVal'] is not None and abs(num8['rowVal'] - (float(disc['domino_realized_won']) + add)) < 1 and abs(num8['rowAdd'] - add) < 1, num8)
                 await pg8.click('#tabbar button[data-view="mirror"]')
+                await pg8.wait_for_timeout(300)
+                t8m = await pg8.inner_text('#mirrorRoot')
+                ok('8 v4.2 거울 4서브탭·범위 배지', await pg8.locator('#mirrorSubSeg button').count() == 4 and '상세 35종목 FIFO' in t8m and '전체 320종목' in t8m and 'NaN' not in t8m and 'undefined' not in t8m, t8m[:160])
+                await pg8.click('#mirrorSubSeg button[data-sub="capital"]')
                 await pg8.wait_for_timeout(300)
                 await pg8.fill('#rzSearch', GAP_NAME)
                 await pg8.wait_for_timeout(250)
