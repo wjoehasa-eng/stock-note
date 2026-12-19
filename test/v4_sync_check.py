@@ -1,9 +1,12 @@
-"""주식노트 v4.0 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
+"""주식노트 v4.1 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
 
     python3 test/v4_sync_check.py
 
 확인: #s= 연결 링크 · 새 기기에서 시트 불러오기(초기보유·배당공시·고수매칭 보존) ·
-      새 매매/배당 입력 → 시트 저장(16열, 14~16열 비움) · 다른 새 기기로 복원.
+      새 매매/배당 입력 → 시트 저장(16열: 확신도·자가점검·규율점수 14~16열 포함) ·
+      산/판 이유·확신도·규율점수가 다른 새 기기로 그대로 복원 ·
+      평소 삭제 버튼 0개 → 관리자 모드 ON에서만 confirm() 2단계 삭제 ·
+      기록 카드·복기 통계 표시.
 """
 import asyncio, base64, functools, json, os, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +19,7 @@ MOCK = 'https://mock.local/exec'
 TABS = ['매매기록', '배당공시', '고수매칭', '자산추이', '설정', '시세']
 RES = []
 def ok(n, c, e=''):
-    RES.append((n, bool(c), str(e))); print(('PASS ' if c else 'FAIL ') + n + ((' :: ' + str(e)[:160]) if (e and not c) else ''))
+    RES.append((n, bool(c), str(e))); print(('PASS ' if c else 'FAIL ') + n + ((' :: ' + str(e)[:200]) if (e and not c) else ''))
 
 class Q(SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -98,8 +101,10 @@ async def main():
         await pg.click('#tabbar button[data-view="records"]')
         await pg.wait_for_timeout(300)
         t2 = await pg.inner_text('#recordsRoot')
-        ok('1 기록 목록에 시트 초기보유 표시', '초기보유' in t2 and '데모조선' in t2)
+        ok('1 기록 목록에 시트 초기보유 빠짐없이 표시', '초기보유' in t2 and '데모조선' in t2 and '예시에너지' in t2)
+        ok('1 동기화 상태·건수 배지', '시트 동기화' in await pg.inner_text('#syncBadge') and '매매 2' in await pg.inner_text('#syncBadge') and '배당' in await pg.inner_text('#syncBadge'))
         if demo: ok('1 번들+시트 합산 표시', '합산 중' in t2)
+        ok('1 평소 삭제 버튼 0개', await pg.locator('#recordsRoot .adm-del').count() == 0)
         await pg.click('#tabbar button[data-view="score"]')
         await pg.wait_for_timeout(300)
         t1a = await pg.inner_text('#scoreRoot')
@@ -107,33 +112,66 @@ async def main():
         await pg.wait_for_timeout(200)
         adj_before = await pg.inner_text('#scoreRoot')
 
-        # ---- 2. 새 매매 입력 → 시트 저장(POST save) ----
+        # ---- 2. 새 매수 입력(산 이유·확신도·자가점검) → 시트 저장(16열) ----
         await pg.click('#tabbar button[data-view="records"]')
         await pg.wait_for_timeout(250)
         await pg.click('#btnAddTrade')
-        await pg.wait_for_timeout(200)
+        await pg.wait_for_timeout(250)
+        ok('2 매매 모달 — 산 이유 10개 칩', await pg.locator('#pickReasons button').count() == 10)
         await pg.fill('#fName', '데모조선')
         await pg.fill('#fQty', '10')
         await pg.fill('#fPrice', '70000')
+        await pg.click('#pickReasons button[data-r="저평가(PER·PBR)"]')
+        await pg.click('#pickReasons button[data-r="실적·수주"]')
+        await pg.click('#pickConf button[data-conf="4"]')
+        await pg.locator('.fChk').nth(0).check(); await pg.locator('.fChk').nth(1).check(); await pg.locator('.fChk').nth(2).check()
+        await pg.wait_for_timeout(100)
+        ok('2 규율 점수 자동 산출(3/4=75점)', '75점' in await pg.inner_text('#discPreview'))
+        await pg.fill('#fRule', '+15% 도달 시 절반 정리')
         await pg.fill('#fMemo', '시트 저장 검증 매수')
         await pg.click('#btnSaveTrade')
         await pg.wait_for_timeout(2600)
         tr = await sheet(pg, '매매기록')
         ok('2 시트 매매기록에 새 행 저장', len(tr) == 4 and tr[3][1] == '데모조선' and tr[3][2] == '매수' and tr[3][3] == 10 and tr[3][4] == 70000 and tr[3][5] == 700000, tr[3] if len(tr) > 3 else tr)
-        ok('2 시트에 메모·ID 저장', len(tr) == 4 and tr[3][11] == '시트 저장 검증 매수' and str(tr[3][12]).startswith('m') or bool(tr[3][12]))
+        ok('2 시트에 산 이유·메모·ID 저장', len(tr) == 4 and '저평가(PER·PBR)' in str(tr[3][7]) and '실적·수주' in str(tr[3][7]) and tr[3][11] == '시트 저장 검증 매수' and bool(tr[3][12]))
         ok('2 초기보유 행 보존', len(tr) == 4 and tr[1][2] == '초기보유' and tr[2][2] == '초기보유')
-        ok('2 14~16열 비움(자가점검 제거)', len(tr) == 4 and tr[3][13] in ('', None) and tr[3][14] in ('', None) and tr[3][15] in ('', None), tr[3][13:16])
+        ok('2 14열 확신도=4', len(tr) == 4 and int(tr[3][13]) == 4, tr[3][13:16])
+        ok('2 15열 자가점검=[true,true,true,false]', len(tr) == 4 and json.loads(str(tr[3][14])) == [True, True, True, False], tr[3][14])
+        ok('2 16열 규율점수=75', len(tr) == 4 and int(tr[3][15]) == 75, tr[3][15])
         g = await sheet(pg, '고수매칭')
         ok('2 고수매칭 시트 보존', len(g) == 2 and g[1][1] == '보존 확인용 아카이브')
         ok('2 배당공시 auto 행 보존', (await sheet(pg, '배당공시'))[1][8] == 'auto-900001-4')
+        t2b = await pg.inner_text('#recordsRoot')
+        ok('2 기록 카드에 이유·확신도·규율 배지', '저평가(PER·PBR)' in t2b and '확신 ★4' in t2b and '규율 75점' in t2b)
+        ok('2 산 이유별 성적표 카드', '산 이유별 성적표' in t2b and '매도 복기 요약' in t2b)
         await pg.click('#tabbar button[data-view="score"]')
         await pg.wait_for_timeout(350)
         adj_after = await pg.inner_text('#scoreRoot')
         if demo: ok('2 성적표 합산 갱신', adj_before != adj_after)
 
-        # ---- 3. 배당 입력(확정) → 시트 저장 ----
+        # ---- 2b. 새 매도 입력(판 이유 7칩·확신도·자가점검) → 시트 저장 ----
         await pg.click('#tabbar button[data-view="records"]')
         await pg.wait_for_timeout(250)
+        await pg.click('#btnAddTrade')
+        await pg.wait_for_timeout(250)
+        await pg.click('#segSide button[data-side="sell"]')
+        await pg.wait_for_timeout(120)
+        ok('2b 매매 모달 — 판 이유 7개 칩', await pg.locator('#pickReasons button').count() == 7)
+        await pg.fill('#fName', '데모조선')
+        await pg.fill('#fQty', '5')
+        await pg.fill('#fPrice', '80000')
+        await pg.click('#pickReasons button[data-r="목표수익 도달"]')
+        await pg.click('#pickConf button[data-conf="2"]')
+        await pg.locator('.fChk').nth(0).check()
+        await pg.fill('#fMemo', '시트 저장 검증 매도')
+        await pg.click('#btnSaveTrade')
+        await pg.wait_for_timeout(2600)
+        tr = await sheet(pg, '매매기록')
+        ok('2b 매도 행 16열 저장', len(tr) == 5 and tr[4][2] == '매도' and '목표수익 도달' in str(tr[4][7]) and int(tr[4][13]) == 2 and json.loads(str(tr[4][14])) == [True, False, False, False] and int(tr[4][15]) == 25, tr[4] if len(tr) > 4 else tr)
+        t2c = await pg.inner_text('#recordsRoot')
+        ok('2b 매도 복기 요약·판 이유별 성적표 표시', '매도 복기 요약' in t2c and '판 이유별 성적표' in t2c and '목표수익 도달' in t2c and ('잘 팔다' in t2c or '안 팔았으면' in t2c), t2c[:120])
+
+        # ---- 3. 배당 입력(확정) → 시트 저장 ----
         await pg.click('#btnAddDiv')
         await pg.wait_for_timeout(200)
         await pg.fill('#dName', '데모조선')
@@ -143,7 +181,7 @@ async def main():
         await pg.click('#btnSaveDiv')
         await pg.wait_for_timeout(2600)
         dv = await sheet(pg, '배당공시')
-        ok('3 배당공시에 확정 배당 저장', len(dv) == 3 and any(r[0] == '데모조선' and r[3] == 180 and r[4] == 510 for r in dv[1:]), dv)
+        ok('3 배당공시에 확정 배당 저장', len(dv) == 3 and any(r[0] == '데모조선' and r[3] == 180 and r[4] == 505 for r in dv[1:]), dv)
         ok('3 콘솔 오류 0', len(errs) == 0, errs[:3])
 
         dump = {}
@@ -156,13 +194,46 @@ async def main():
         await pg2.goto(BASE + 'index.html#s=' + b64url(MOCK), wait_until='networkidle')
         await pg2.wait_for_timeout(1200)
         st2 = json.loads(await pg2.evaluate("() => localStorage.getItem('stocknote.data.v1') || '{}'"))
-        ok('4 새 기기에 시트 기록 복원(초기보유2+매수1+확정배당)', len(st2.get('trades', [])) == 3 and len(st2.get('dividends', [])) == 2, (len(st2.get('trades', [])), len(st2.get('dividends', []))))
+        ok('4 새 기기에 시트 기록 복원(초기보유2+매수1+매도1+확정배당)', len(st2.get('trades', [])) == 4 and len(st2.get('dividends', [])) == 2, (len(st2.get('trades', [])), len(st2.get('dividends', []))))
         ok('4 새 기기에도 고수매칭 데이터 유지', len(st2.get('gurus', [])) == 1)
+        buy = next((t for t in st2.get('trades', []) if t.get('id') == tr[3][12]), None)
+        ok('4 확신도·자가점검·규율점수 복원', bool(buy) and buy.get('confidence') == 4 and buy.get('checks') == [True, True, True, False] and buy.get('disciplineScore') == 75 and '저평가(PER·PBR)' in buy.get('reasons', []), buy)
         await pg2.click('#tabbar button[data-view="records"]')
         await pg2.wait_for_timeout(300)
-        t2b = await pg2.inner_text('#recordsRoot')
-        ok('4 새 기기 기록 목록에 매수·배당 표시', '시트 저장 검증 매수' in t2b and '배당 확정' in t2b)
-        ok('4 새 기기 콘솔 오류 0', len(errs2) == 0, errs2[:3])
+        t2d = await pg2.inner_text('#recordsRoot')
+        ok('4 새 기기 기록 목록에 매수·매도·배당 표시', '시트 저장 검증 매수' in t2d and '시트 저장 검증 매도' in t2d and '배당 확정' in t2d)
+        ok('4 새 기기 카드 배지(이유·확신도·규율)', '확신 ★4' in t2d and '규율 75점' in t2d and '저평가(PER·PBR)' in t2d)
+
+        # ---- 5. 삭제 잠금: 평소 0개 → 관리자 모드에서만, confirm() 2단계 ----
+        ok('5 새 기기에도 평소 삭제 버튼 0개', await pg2.locator('#recordsRoot .adm-del').count() == 0)
+        await pg2.click('#btnAdminToggle')
+        await pg2.wait_for_timeout(250)
+        n_del = await pg2.locator('#recordsRoot .adm-del').count()
+        ok('5 관리자 모드 ON → 작은 삭제 버튼 표시', n_del >= 4, n_del)
+        del_btns = pg2.locator('#recordsRoot .adm-del')
+        dialog_answers = []
+        async def on_dialog(d):
+            a = dialog_answers.pop(0) if dialog_answers else False
+            await (d.accept() if a else d.dismiss())
+        pg2.on('dialog', lambda d: asyncio.ensure_future(on_dialog(d)))
+        # 첫 confirm 취소 → 삭제 안 됨
+        dialog_answers[:] = [False]
+        await del_btns.first.click()
+        await pg2.wait_for_timeout(300)
+        st_after_cancel = json.loads(await pg2.evaluate("() => localStorage.getItem('stocknote.data.v1') || '{}'"))
+        ok('5 confirm 취소 시 삭제 안 됨', len(st_after_cancel.get('trades', [])) == 4)
+        # 2번째 confirm 에서 취소 → 삭제 안 됨
+        dialog_answers[:] = [True, False]
+        await del_btns.first.click()
+        await pg2.wait_for_timeout(400)
+        st_after_2nd = json.loads(await pg2.evaluate("() => localStorage.getItem('stocknote.data.v1') || '{}'"))
+        ok('5 두 번째 confirm 취소 시에도 삭제 안 됨', len(st_after_2nd.get('trades', [])) == 4, len(st_after_2nd.get('trades', [])))
+        dialog_answers[:] = [True, True]
+        await del_btns.first.click()
+        await pg2.wait_for_timeout(400)
+        st_after_del = json.loads(await pg2.evaluate("() => localStorage.getItem('stocknote.data.v1') || '{}'"))
+        ok('5 confirm 2번 통과 후에만 삭제', len(st_after_del.get('trades', [])) == 3, len(st_after_del.get('trades', [])))
+        ok('5 새 기기 콘솔 오류 0', len(errs2) == 0, errs2[:3])
         await ctx2.close()
         await b.close()
     fails = [r for r in RES if not r[1]]
