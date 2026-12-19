@@ -1,13 +1,15 @@
 <!doctype html>
 <!--
-  주식노트 (stock-note) v4.0.0 — 매매 기록 · 5년 투자 거울(성적표/메타인지/시뮬레이터) 통합 개편
+  주식노트 (stock-note) v4.1.0 — 뇌동매매 방지 매매기록·복기 복원 + 삭제 잠금(관리자 모드) + 5년 투자 거울(성적표/메타인지/시뮬레이터)
   · v3.2 / Code.gs v1.6.0 100% 하위 호환
-    - 구글 시트 형식 그대로: 매매기록(16열)·배당공시(9열)·고수매칭(9열, 화면에는 숨김)·자산추이·설정·시세
+    - 구글 시트 형식 그대로: 매매기록(16열: 확신도·자가점검·규율점수 포함)·배당공시(9열)·고수매칭(9열, 화면에는 숨김)·자산추이·설정·시세
     - localStorage('stocknote.data.v1', 'stocknote.url', 'stocknote.theme', 'stocknote.demo', 'stocknote.backup') 유지
     - Apps Script JSONP(ping/load/prices/refresh) & POST(save), #s=<base64url>, PULL_OK 가드 유지
     - 5년 데이터 번들(투자 거울 .json)은 'stocknote.mirror.v1' 에만 저장 — 공개 저장소 코드에는 익명 데모만 내장
   · 4탭: 1 성적표(홈) · 2 매매·배당 기록 · 3 메타인지 거울 · 4 시뮬레이터
-  · 고수매칭(현인 지혜) 탭과 4문항 규율 자가점검·확신도·위기 신호등 UI는 제거(시트 데이터·열은 보존)
+  · v4.1 복원: 매매 입력 모달의 산 이유(10)·판 이유(7)·직접 태그·확신도(1~5)·4문항 규율 자가점검(규율점수 자동),
+    탭 2의 매도 복기 요약·산/판 이유별 성적표·규율 요약·기록 카드(이유·확신도·규율 배지). 고수매칭(현인 지혜) 탭만 제외.
+  · v4.1 삭제 잠금: 평소 목록에는 삭제 버튼 없음. ⚙ 설정/탭 2의 [관리자 모드]를 켤 때만 작은 [삭제] 버튼 + confirm() 2단계.
 -->
 <html lang="ko" data-theme="light">
 <head>
@@ -17,7 +19,7 @@
 <meta name="theme-color" content="#E9EEF4">
 <meta name="description" content="매매 기록·배당·5년 투자 거울(성적표·메타인지·시뮬레이터)을 한곳에. 기록은 이 기기와 내 구글 시트에만 저장됩니다.">
 <meta name="robots" content="noindex, nofollow">
-<title>주식노트 v4.0</title>
+<title>주식노트 v4.1</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -424,7 +426,95 @@ textarea.inp{height:auto;min-height:78px;padding:11px 13px;resize:vertical;line-
 .recrow .rname2{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .recrow .rsub2{font-size:13px;color:var(--ink2);font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;word-break:break-word}
 .recrow .ramt2{font-size:14.5px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
-.recrow .del{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink2);background:var(--card);border:1px solid var(--card-line);font-size:15px;flex:none}
+/* 삭제는 관리자 모드에서만 — 작은 '삭제' 버튼 */
+.adm-del{height:30px;padding:0 9px;border-radius:9px;background:var(--red-weak);border:1px solid var(--red-line);color:var(--red-deep);font-size:12.5px;font-weight:800;flex:none}
+.admin-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--amber-weak);border:1px solid var(--amber-line);border-radius:14px;padding:11px 13px;margin-bottom:12px;font-size:13.5px;font-weight:700;color:var(--amber);flex-wrap:wrap}
+.admin-bar .btn{padding:6px 10px;font-size:12.5px;border-radius:9px}
+
+/* 매매 기록 카드 (v3.2 복원 — 산/판 이유 · 확신도 · 규율점수) */
+.tcard2{background:var(--sub);border:1px solid var(--sub-line);border-radius:14px;padding:12px 13px}
+.tc-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.side{font-size:12px;font-weight:800;padding:3px 8px;border-radius:8px;flex:none;border:1px solid transparent}
+.side.buy{background:var(--red-weak);color:var(--red-deep);border-color:var(--red-line)}
+.side.sell{background:var(--blue-weak);color:var(--blue-deep);border-color:var(--blue-line)}
+.side.div{background:var(--green-weak);color:var(--green-deep);border-color:var(--green-line)}
+.side.init{background:var(--card);color:var(--ink2);border-color:var(--sub-line)}
+.tc-name{font-size:15.5px;font-weight:800;letter-spacing:-.01em}
+.tc-date{margin-left:auto;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.tc-mid{display:flex;align-items:baseline;gap:8px;margin-top:7px;flex-wrap:wrap}
+.tc-amt{font-size:17px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tc-qty{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.tc-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;padding:4px 9px;border-radius:8px;background:var(--card);border:1px solid var(--sub-line);color:var(--ink2);white-space:nowrap}
+.tag.risk{background:var(--amber-weak);border-color:var(--amber-line);color:var(--amber)}
+.tag.disc{background:var(--green-weak);border-color:var(--green-line);color:var(--green-deep)}
+.tag.disc.low{background:var(--red-weak);border-color:var(--red-line);color:var(--red-deep)}
+.tc-foot{display:flex;align-items:center;gap:9px;margin-top:8px;font-size:13px;color:var(--ink2);flex-wrap:wrap;font-weight:600}
+.mood{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.mood:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink2)}
+.mood.fear:before{background:var(--blue)}.mood.hot:before{background:var(--red)}.mood.normal:before{background:var(--green)}
+.vbadge{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:800;padding:7px 10px;border-radius:10px;margin-top:8px;font-variant-numeric:tabular-nums;flex-wrap:wrap;line-height:1.4}
+.vbadge.good{background:var(--green-weak);border:1px solid var(--green-line);color:var(--green-deep)}
+.vbadge.bad{background:var(--amber-weak);border:1px solid var(--amber-line);color:var(--amber)}
+
+/* 매도 복기 · 이유별 통계 */
+.rev-hero{font-size:28px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rev-sub{font-size:13.5px;color:var(--ink2);font-weight:600;margin-top:3px;line-height:1.5}
+.gline{display:flex;align-items:center;gap:9px;margin-top:8px}
+.gline .gl{flex:none;width:58px;font-size:13px;font-weight:700;color:var(--ink2)}
+.gtrack{position:relative;height:11px;border-radius:99px;background:var(--sub);border:1px solid var(--sub-line);overflow:hidden;flex:1}
+.gtrack .gmid{position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:var(--sub-line)}
+.gtrack i{position:absolute;top:0;height:100%;border-radius:99px}
+.gtrack i.up{left:50%;background:var(--red)}.gtrack i.down{right:50%;background:var(--blue)}
+.wtrack{height:9px;border-radius:99px;background:var(--sub);border:1px solid var(--sub-line);overflow:hidden;flex:1}
+.wtrack i{display:block;height:100%;border-radius:99px;background:var(--green)}
+.srow{padding:11px 0}
+.srow + .srow{border-top:1px solid var(--sub-line)}
+.srow-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.srow-meta{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums;font-weight:600}
+.srow-rate{margin-left:auto;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.srow-rate small{display:block;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.calc-note{font-size:13.5px;color:var(--ink2);line-height:1.5;font-weight:500}
+
+/* 규율 자가점검 요약 */
+.dg-box{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.dg-gauge{position:relative;width:118px;height:118px;flex:none;margin:0 auto}
+.dg-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dg-num{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.dg-lbl{font-size:12.5px;font-weight:700;color:var(--ink2);margin-top:3px}
+.dg-bars{flex:1;min-width:180px;display:flex;flex-direction:column;gap:8px}
+.sb-row{display:flex;flex-direction:column;gap:4px}
+.sb-top{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:var(--ink2)}
+.sb-track{height:9px;border-radius:99px;background:var(--sub);border:1px solid var(--sub-line);overflow:hidden}
+.sb-track i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.cmp-card{border-radius:14px;padding:12px;border:1px solid var(--sub-line);background:var(--sub)}
+.cmp-card.good{background:var(--green-weak);border-color:var(--green-line)}
+.cmp-card.bad{background:var(--amber-weak);border-color:var(--amber-line)}
+.cmp-title{font-size:13.5px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cmp-big{font-size:20px;font-weight:800;margin-top:5px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cmp-sub{font-size:12.5px;color:var(--ink2);margin-top:3px;line-height:1.45;font-weight:600}
+
+/* 매매 입력 모달 — 이유 칩 · 확신도 · 자가점검 (v3.2 복원) */
+.pickchips{display:flex;flex-wrap:wrap;gap:6px}
+.pickchips button{height:36px;padding:0 11px;border-radius:10px;background:var(--sub);color:var(--ink2);font-size:13px;font-weight:700;border:1.5px solid var(--sub-line)}
+.pickchips button.on{background:var(--blue-weak);color:var(--blue-deep);border-color:var(--blue)}
+.pickchips button.risk-chip.on{background:var(--amber-weak);color:var(--amber);border-color:var(--amber)}
+.stars{display:flex;gap:6px}
+.stars button{width:42px;height:42px;border-radius:11px;background:var(--sub);border:1px solid var(--sub-line);font-size:20px;color:var(--ink2)}
+.stars button.on{background:var(--amber-weak);border-color:var(--amber-line);color:#E0A526}
+.chklist{display:flex;flex-direction:column;gap:8px;background:var(--sub);border:1px solid var(--sub-line);padding:12px;border-radius:14px}
+.chkitem{display:flex;align-items:flex-start;gap:9px;font-size:13.5px;line-height:1.45;font-weight:600;color:var(--ink);cursor:pointer}
+.chkitem input{width:20px;height:20px;margin-top:1px;accent-color:var(--blue);flex:none}
+.disc-preview{display:inline-block;margin-top:8px;font-size:13.5px;font-weight:800;color:var(--green-deep);background:var(--green-weak);border:1px solid var(--green-line);border-radius:10px;padding:6px 10px}
+.disc-preview.none{color:var(--ink2);background:var(--sub);border-color:var(--sub-line);font-weight:600}
+.disc-preview.low{color:var(--red-deep);background:var(--red-weak);border-color:var(--red-line)}
+.coach-box{border-radius:14px;padding:12px 13px;margin-bottom:12px;background:var(--blue-weak);border:1.5px solid var(--blue-line)}
+.coach-box.warn{background:var(--amber-weak);border-color:var(--amber-line)}
+.coach-box.danger{background:var(--red-weak);border-color:var(--red-line)}
+.coach-head{font-size:13.5px;font-weight:800;margin-bottom:6px}
+.coach-stat{font-size:13px;line-height:1.55;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--card);font-weight:600}
+.seg.buy button.on{color:var(--red-deep)}.seg.sell button.on{color:var(--blue-deep)}
 
 /* ============ 시뮬레이터 ============ */
 .slider-head{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
@@ -505,7 +595,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
   <div class="wrap tbinner">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span>
-      <span>주식노트</span><span class="ver">v4.0</span>
+      <span>주식노트</span><span class="ver">v4.1</span>
     </div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="score" class="on">성적표</button>
@@ -579,10 +669,30 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
 /* ========================================================== 0. 상수 · 유틸 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
 var MIRROR_KEY = 'stocknote.mirror.v1';
-var APP_VERSION = '4.0.0';
+var APP_VERSION = '4.1.0';
 var SS_VIEW = 'stocknote.view';
 var TABS = ['score', 'records', 'mirror', 'sim'];
-var DEMO_MIRROR = {"meta":{"app":"invest-mirror","schema":1,"title":"익명 데모 데이터 (샘플)","basis_date":"2026-12-19","generated_at":"demo","sources":["demo"],"disclaimer":"실제 계좌 정보가 없는 익명 샘플입니다. 내 데이터(.json)를 불러오면 이 기기에만 저장됩니다."},"portfolio":{"app":{"unrealized_pnl_won":-19103000,"unrealized_pct":-24.47,"realized_pnl_won":16300000,"realized_pct":0.5,"dividend_gross_won":546440,"dividend_pct":0.7,"total_pnl_won":-2256560,"total_pct":-2.89},"detail":{"count":8,"principal_won":78080000,"valuation_won":58977000,"unrealized_pnl_won":-19103000,"realized_pnl_won":16300000},"implied":{"principal_won":78080000,"valuation_won":58977000,"breakeven_rise_pct":32.4},"adjusted":{"unrealized_pnl_won":-19103000,"realized_pnl_won":14250000,"dividend_net_won":470000,"dividend_gross_won":546440,"dividend_tax_won":76440,"total_pnl_won":-4383000,"gap_vs_app_won":-2126440,"gap_from_verified_won":-2050000}},"discrepancies":[{"code":"900006","name":"예시플랫폼","status":"gap","verified":true,"source":"namu","severity":"high","domino_realized_won":5000000,"adjusted_realized_won":2950000,"namu_net_won":2950000,"namu_gross_won":3050000,"namu_fee_won":100000,"gap_won":2050000,"gap_gross_won":1950000,"gap_pct_of_domino":41.0,"correction_won":-2050000,"namu_period":"2025-04-02 ~ 2026-05-27 (체결 4건, 데모)","namu_years":[],"summary":"도미노 +500만 vs 나무증권 실측 세후 +295만 — 괴리 −205만 (세전 +305만 · 제비용 10만) [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측 대조: 세후 +295만 / 세전 +305만 (제비용 10만)","대체입출고 원가처리 차이 가정(데모)"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다.","namu_trades":[{"date":"2025-04-02","side":"현금매수","shares":200,"price_won":40000,"amount_won":8000000,"realized_pnl":null,"fee":null},{"date":"2025-09-10","side":"현금매수","shares":120,"price_won":38000,"amount_won":4560000,"realized_pnl":null,"fee":null},{"date":"2026-01-22","side":"현금매도","shares":100,"price_won":36000,"amount_won":3600000,"realized_pnl":1000000,"fee":37900},{"date":"2026-06-02","side":"현금매도","shares":100,"price_won":33000,"amount_won":3300000,"realized_pnl":1950000,"fee":62100}]}],"namu_verified":[{"code":"900006","name":"예시플랫폼","status":"gap","verified":true,"source":"namu","severity":"high","domino_realized_won":5000000,"adjusted_realized_won":2950000,"namu_net_won":2950000,"namu_gross_won":3050000,"namu_fee_won":100000,"gap_won":2050000,"gap_gross_won":1950000,"gap_pct_of_domino":41.0,"correction_won":-2050000,"namu_period":"2025-04-02 ~ 2026-05-27 (체결 4건, 데모)","namu_years":[],"summary":"도미노 +500만 vs 나무증권 실측 세후 +295만 — 괴리 −205만 (세전 +305만 · 제비용 10만) [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측 대조: 세후 +295만 / 세전 +305만 (제비용 10만)","대체입출고 원가처리 차이 가정(데모)"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다.","namu_trades":[{"date":"2025-04-02","side":"현금매수","shares":200,"price_won":40000,"amount_won":8000000,"realized_pnl":null,"fee":null},{"date":"2025-09-10","side":"현금매수","shares":120,"price_won":38000,"amount_won":4560000,"realized_pnl":null,"fee":null},{"date":"2026-01-22","side":"현금매도","shares":100,"price_won":36000,"amount_won":3600000,"realized_pnl":1000000,"fee":37900},{"date":"2026-06-02","side":"현금매도","shares":100,"price_won":33000,"amount_won":3300000,"realized_pnl":1950000,"fee":62100}]},{"code":"900001","name":"데모조선","status":"match","verified":true,"source":"namu","severity":"ok","domino_realized_won":8000000,"adjusted_realized_won":8000000,"namu_net_won":8000000,"namu_gross_won":8000000,"namu_fee_won":0,"gap_won":0,"gap_gross_won":0,"gap_pct_of_domino":0.0,"correction_won":0,"namu_period":"2022 · 2025 · 2026 — 3개년 캡처 (데모)","namu_years":[{"year":2022,"realized_net_won":1000000,"fee_won":0,"sell_won":0,"buy_won":0},{"year":2025,"realized_net_won":3000000,"fee_won":0,"sell_won":0,"buy_won":0},{"year":2026,"realized_net_won":4000000,"fee_won":0,"sell_won":0,"buy_won":0}],"summary":"도미노 +800만 vs 나무증권 실측 세후 +800만 — 정상 일치 [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측과 도미노 표시가 일치하는 종목 예시"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다."}],"yearly":[{"year":2020,"buy_count":0,"sell_count":0,"buy_amount_won":0,"sell_amount_won":0,"turnover_won":0,"trade_count":0,"transfer_rows":0,"dividend_net_won":0,"dividend_gross_won":0},{"year":2021,"buy_count":2,"sell_count":1,"buy_amount_won":2000000,"sell_amount_won":1100000,"turnover_won":3100000,"trade_count":3,"transfer_rows":0,"dividend_net_won":0,"dividend_gross_won":0},{"year":2022,"buy_count":4,"sell_count":2,"buy_amount_won":6000000,"sell_amount_won":4500000,"turnover_won":10500000,"trade_count":6,"transfer_rows":0,"dividend_net_won":5000,"dividend_gross_won":5000},{"year":2023,"buy_count":5,"sell_count":3,"buy_amount_won":8000000,"sell_amount_won":6000000,"turnover_won":14000000,"trade_count":8,"transfer_rows":1,"dividend_net_won":10000,"dividend_gross_won":11800},{"year":2024,"buy_count":8,"sell_count":5,"buy_amount_won":12000000,"sell_amount_won":9000000,"turnover_won":21000000,"trade_count":13,"transfer_rows":0,"dividend_net_won":90000,"dividend_gross_won":106380},{"year":2025,"buy_count":30,"sell_count":20,"buy_amount_won":35000000,"sell_amount_won":28000000,"turnover_won":63000000,"trade_count":50,"transfer_rows":4,"dividend_net_won":150000,"dividend_gross_won":177300},{"year":2026,"buy_count":45,"sell_count":35,"buy_amount_won":55000000,"sell_amount_won":48000000,"turnover_won":103000000,"trade_count":80,"transfer_rows":6,"dividend_net_won":195000,"dividend_gross_won":222360}],"dividends":{"total_net_won":470000,"total_gross_won":546440,"app_gross_won":546440,"tax_won":76440,"effective_tax_pct":14.0,"entries":41,"first_pay_date":"2022-04-05","last_pay_date":"2026-12-10","by_year":[{"year":2020,"net_won":0,"gross_won":0,"tax_won":0,"entries":0,"return_pct":null},{"year":2021,"net_won":0,"gross_won":0,"tax_won":0,"entries":0,"return_pct":null},{"year":2022,"net_won":5000,"gross_won":5000,"tax_won":0,"entries":1,"return_pct":null},{"year":2023,"net_won":10000,"gross_won":11800,"tax_won":1800,"entries":2,"return_pct":null},{"year":2024,"net_won":90000,"gross_won":106380,"tax_won":16380,"entries":5,"return_pct":null},{"year":2025,"net_won":150000,"gross_won":177300,"tax_won":27300,"entries":13,"return_pct":null},{"year":2026,"net_won":195000,"gross_won":222360,"tax_won":27360,"entries":26,"return_pct":null}],"by_stock":[{"rank":1,"name":"데모조선","asset_type":"국내주식","entries":2,"net_won":300000,"gross_won":354600,"share_pct":63.8,"years":[2025,2026]},{"rank":2,"name":"예시에너지","asset_type":"국내주식","entries":1,"net_won":120000,"gross_won":141840,"share_pct":25.5,"years":[2026]},{"rank":3,"name":"데모 배당 ETF","asset_type":"국내ETF(분배금)","entries":6,"net_won":45000,"gross_won":45000,"share_pct":9.6,"years":[2024,2025,2026]},{"rank":4,"name":"데모 나스닥 ETF","asset_type":"국내ETF(분배금)","entries":2,"net_won":5000,"gross_won":5000,"share_pct":1.1,"years":[2025,2026]}],"by_month":[{"month":"2026-04","net_won":150000,"entries":1},{"month":"2026-12","net_won":15000,"entries":2}],"by_asset":[{"asset_type":"국내주식","entries":3,"net_won":420000,"gross_won_est":496440,"tax_won_est":76440,"share_of_net_pct":89.4},{"asset_type":"국내ETF(분배금)","entries":8,"net_won":50000,"gross_won_est":50000,"tax_won_est":0,"share_of_net_pct":10.6}],"recent3":{"years":[2024,2025,2026],"net_won":435000,"monthly_avg_won":12083,"avg_year_won":145000,"y2026_net_won":195000,"y2026_monthly_won":16250}},"stocks":[{"code":"900001","name":"데모조선","market":"KR","shares_held":500,"principal_won":50000000,"valuation_won":35000000,"current_price_won":70000,"avg_price_won":100000,"unrealized_pnl_won":-15000000,"unrealized_pct":-30.0,"realized_pnl_won":8000000,"dividend_net_won":300000,"dividend_gross_won":354600,"dividend_entries":2,"first_trade_date":"2022-03-14","last_trade_date":"2026-08-20","namu_verified":true,"namu_status":"match","namu_net_won":8000000,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":7,"buy_count":4,"sell_count":3,"trades":[["2022-03-14","매수",300.0,100000.0,30000000.0],["2022-11-02","매도",-100.0,88000.0,8800000.0],["2023-04-12","매도",-50.0,82000.0,4100000.0],["2025-03-05","매수",130.0,130000.0,16900000.0],["2025-07-18","매수",120.0,110000.0,13200000.0],["2026-02-11","매도",-100.0,76000.0,7600000.0],["2026-08-20","매수",100.0,69000.0,6900000.0]],"dividends":[{"date":"2025-04-03","net_won":150000,"gross_won":177300},{"date":"2026-04-03","net_won":150000,"gross_won":177300}]},{"code":"900002","name":"예시에너지","market":"KR","shares_held":1000,"principal_won":12000000,"valuation_won":9500000,"current_price_won":9500,"avg_price_won":12000,"unrealized_pnl_won":-2500000,"unrealized_pct":-20.83,"realized_pnl_won":1200000,"dividend_net_won":120000,"dividend_gross_won":141840,"dividend_entries":1,"first_trade_date":"2023-05-02","last_trade_date":"2026-06-11","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":4,"buy_count":2,"sell_count":2,"trades":[["2023-05-02","매수",800.0,12000.0,9600000.0],["2024-01-15","매도",-300.0,13500.0,4050000.0],["2025-04-21","매수",500.0,8200.0,4100000.0],["2026-06-11","매도",-200.0,9800.0,1960000.0]],"dividends":[{"date":"2026-03-20","net_won":120000,"gross_won":141840}]},{"code":"900003","name":"샘플모터스","market":"KR","shares_held":200,"principal_won":6000000,"valuation_won":5200000,"current_price_won":26000,"avg_price_won":30000,"unrealized_pnl_won":-800000,"unrealized_pct":-13.33,"realized_pnl_won":-500000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-01-08","last_trade_date":"2026-04-22","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":2,"sell_count":1,"trades":[["2025-01-08","매수",200.0,30000.0,6000000.0],["2026-04-22","매도",-100.0,25500.0,2550000.0],["2026-04-29","매수",100.0,27000.0,2700000.0]],"dividends":[]},{"code":"900006","name":"예시플랫폼","market":"KR","shares_held":120,"principal_won":4800000,"valuation_won":3600000,"current_price_won":30000,"avg_price_won":40000,"unrealized_pnl_won":-1200000,"unrealized_pct":-25.0,"realized_pnl_won":5000000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-04-01","last_trade_date":"2026-05-29","namu_verified":true,"namu_status":"gap","namu_net_won":2950000,"has_discrepancy":true,"discrepancy_severity":"high","trade_count":4,"buy_count":2,"sell_count":2,"trades":[["2025-04-01","매수",200.0,40000.0,8000000.0],["2025-09-09","매수",120.0,38000.0,4560000.0],["2026-01-20","매도",-100.0,36000.0,3600000.0],["2026-05-29","매도",-100.0,33000.0,3300000.0]],"dividends":[]},{"code":"900010","name":"데모 배당 ETF","market":"ETF","shares_held":300,"principal_won":3150000,"valuation_won":3360000,"current_price_won":11200,"avg_price_won":10500,"unrealized_pnl_won":210000,"unrealized_pct":6.67,"realized_pnl_won":0,"dividend_net_won":45000,"dividend_gross_won":45000,"dividend_entries":6,"first_trade_date":"2024-02-19","last_trade_date":"2026-10-15","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":3,"sell_count":0,"trades":[["2024-02-19","매수",100.0,10200.0,1020000.0],["2025-03-10","매수",100.0,10500.0,1050000.0],["2026-01-14","매수",100.0,10800.0,1080000.0]],"dividends":[{"date":"2024-06-10","net_won":5000,"gross_won":5000},{"date":"2024-12-10","net_won":5000,"gross_won":5000},{"date":"2025-06-10","net_won":8000,"gross_won":8000},{"date":"2025-12-10","net_won":8000,"gross_won":8000},{"date":"2026-06-10","net_won":9000,"gross_won":9000},{"date":"2026-12-10","net_won":10000,"gross_won":10000}]},{"code":"900011","name":"데모 나스닥 ETF","market":"ETF","shares_held":100,"principal_won":2000000,"valuation_won":2200000,"current_price_won":22000,"avg_price_won":20000,"unrealized_pnl_won":200000,"unrealized_pct":10.0,"realized_pnl_won":0,"dividend_net_won":5000,"dividend_gross_won":5000,"dividend_entries":2,"first_trade_date":"2024-02-19","last_trade_date":"2026-10-15","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":2,"buy_count":2,"sell_count":0,"trades":[["2024-02-19","매수",60.0,19500.0,1170000.0],["2025-05-12","매수",40.0,20750.0,830000.0]],"dividends":[{"date":"2025-12-15","net_won":2000,"gross_won":2000},{"date":"2026-12-15","net_won":3000,"gross_won":3000}]},{"code":"900004","name":"샘플반도체","market":"KR","shares_held":1,"principal_won":80000,"valuation_won":55000,"current_price_won":55000,"avg_price_won":80000,"unrealized_pnl_won":-25000,"unrealized_pct":-31.25,"realized_pnl_won":3000000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-06-03","last_trade_date":"2026-02-10","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":1,"sell_count":1,"trades":[["2025-06-03","매수",100.0,80000.0,8000000.0],["2025-11-20","매도",-99.0,62000.0,6138000.0],["2026-02-10","대체입고",0.0,0.0,0.0]],"dividends":[]},{"code":"900005","name":"데모게임즈","market":"KR","shares_held":1,"principal_won":50000,"valuation_won":62000,"current_price_won":62000,"avg_price_won":50000,"unrealized_pnl_won":12000,"unrealized_pct":24.0,"realized_pnl_won":-400000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-09-12","last_trade_date":"2026-01-19","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":2,"buy_count":1,"sell_count":1,"trades":[["2025-09-12","매수",50.0,50000.0,2500000.0],["2026-01-19","매도",-49.0,58000.0,2842000.0]],"dividends":[]}],"patterns":{"concentration":{"top6_share_pct":99.8,"top6_principal_won":77950000,"total_principal_won":78080000,"top":[{"code":"900001","name":"데모조선","principal_won":50000000,"valuation_won":35000000,"share_pct":64.0},{"code":"900002","name":"예시에너지","principal_won":12000000,"valuation_won":9500000,"share_pct":15.4},{"code":"900003","name":"샘플모터스","principal_won":6000000,"valuation_won":5200000,"share_pct":7.7},{"code":"900006","name":"예시플랫폼","principal_won":4800000,"valuation_won":3600000,"share_pct":6.1},{"code":"900010","name":"데모 배당 ETF","principal_won":3150000,"valuation_won":3360000,"share_pct":4.0},{"code":"900011","name":"데모 나스닥 ETF","principal_won":2000000,"valuation_won":2200000,"share_pct":2.6},{"code":"900004","name":"샘플반도체","principal_won":80000,"valuation_won":55000,"share_pct":0.1},{"code":"900005","name":"데모게임즈","principal_won":50000,"valuation_won":62000,"share_pct":0.1}]},"turnover":{"y2025_won":63000000,"y2026_won":103000000,"sum_2y_won":166000000,"total_won":214600000,"share_2y_pct":77.4,"trades_2y":130,"trades_total":166,"trades_2y_pct":78.3,"sell_2y_won":76000000,"est_cost_rate_pct":0.18,"est_cost_won":136800,"est_cost_basis":"데모: 매도금액 × 0.18%"},"stop_loss_reentry":{"count":2,"cases":[{"name":"예시에너지","code":"900002","sell_date":"2024-01-15","sell_price_won":8200,"sell_loss_pct":-18.0,"buy_date":"2025-04-21","buy_price_won":14500,"ratio":1.77},{"name":"데모조선","code":"900001","sell_date":"2023-04-12","sell_price_won":82000,"sell_loss_pct":-18.0,"buy_date":"2025-03-05","buy_price_won":130000,"ratio":1.59}]},"high_price_chasing":{"share_85_pct":38.2,"share_95_pct":12.4,"total_buy_won":118000000,"top":[{"name":"데모조선","code":"900001","share_85_pct":55.0,"buy_amount_won":57000000,"high_amount_won":31350000,"max_buy_price_won":130000,"current_price_won":70000},{"name":"예시에너지","code":"900002","share_85_pct":12.0,"buy_amount_won":12000000,"high_amount_won":1440000,"max_buy_price_won":12000,"current_price_won":9500},{"name":"예시플랫폼","code":"900006","share_85_pct":80.0,"buy_amount_won":8000000,"high_amount_won":6400000,"max_buy_price_won":40000,"current_price_won":30000}]},"etf_vs_single":{"etf":{"count":2,"principal_won":5150000,"valuation_won":5560000,"unrealized_pnl_won":410000,"unrealized_pct":7.96},"single":{"count":6,"principal_won":72930000,"valuation_won":53417000,"unrealized_pnl_won":-19513000,"unrealized_pct":-26.76},"etf_list":[{"name":"데모 배당 ETF","principal_won":3150000,"valuation_won":3360000,"unrealized_pnl_won":210000,"unrealized_pct":6.67},{"name":"데모 나스닥 ETF","principal_won":2000000,"valuation_won":2200000,"unrealized_pnl_won":200000,"unrealized_pct":10.0}],"one_share":{"count":2,"count_one":2,"count_fractional":0,"names":["샘플반도체","데모게임즈"]}}},"realized_by_stock":[{"rank":1,"name":"데모조선","avg_sell_price_won":87000,"realized_pnl_won":8000000,"return_pct":12.4},{"rank":2,"name":"예시플랫폼","avg_sell_price_won":34500,"realized_pnl_won":5000000,"return_pct":8.2},{"rank":3,"name":"샘플반도체","avg_sell_price_won":62000,"realized_pnl_won":3000000,"return_pct":21.0},{"rank":4,"name":"예시에너지","avg_sell_price_won":13500,"realized_pnl_won":1200000,"return_pct":5.5},{"rank":5,"name":"데모소재","avg_sell_price_won":21000,"realized_pnl_won":420000,"return_pct":2.1},{"rank":6,"name":"샘플물류","avg_sell_price_won":15400,"realized_pnl_won":90000,"return_pct":0.6},{"rank":7,"name":"데모바이오","avg_sell_price_won":11800,"realized_pnl_won":-350000,"return_pct":-4.2},{"rank":8,"name":"데모게임즈","avg_sell_price_won":58000,"realized_pnl_won":-400000,"return_pct":-6.8},{"rank":9,"name":"샘플모터스","avg_sell_price_won":25500,"realized_pnl_won":-500000,"return_pct":-9.1},{"rank":10,"name":"예시배터리","avg_sell_price_won":31000,"realized_pnl_won":-900000,"return_pct":-14.5},{"rank":11,"name":"샘플바이오","avg_sell_price_won":14200,"realized_pnl_won":-1500000,"return_pct":-22.0},{"rank":12,"name":"데모레버리지","avg_sell_price_won":22000,"realized_pnl_won":-2300000,"return_pct":-31.4}]};
+/* v3.2 뇌동매매 방지 상수 복원 (고수매칭 아카이브 제외) */
+var BUY_REASONS = [
+  '저평가(PER·PBR)','실적·수주','배당 매력','업황 바닥','고수 의견 참고',
+  '계획 분할매수','물타기','차트·수급','뉴스·테마 추격','불안·조급(FOMO)'
+];
+var SELL_REASONS = [
+  '목표수익 도달','실적·배당 훼손','더 좋은 종목 교체','리밸런싱·현금화',
+  '원칙 손절','하락 공포·불안','단기 차익 유혹'
+];
+var RISK_TAGS = ['불안·조급(FOMO)','뉴스·테마 추격','물타기','하락 공포·불안','단기 차익 유혹','감정·불안'];
+var MOODS = ['공포','보통','과열'];
+var HORIZONS = ['단기','중기','장기'];
+var MOOD_CLASS = { '공포':'fear', '보통':'normal', '과열':'hot' };
+var CHECKLIST_Q = [
+  '사전 계획 준수: 미리 정한 근거와 가격대에서 진입/청산한다.',
+  '분할·비중 준수: 추가 하락(-15%)을 견딜 수 있는 비중이다.',
+  '매도·손절 기준 명시: 청산 조건을 한 줄 이상 적어 두었다.',
+  '추격·공포 감정 배제: 단기 뉴스나 남의 수익에 쫓겨 누르지 않는다.'
+];
+function isRiskTag(tag){ return RISK_TAGS.indexOf(tag) >= 0; }
+var DEMO_MIRROR = {"meta":{"app":"invest-mirror","schema":1,"title":"익명 데모 데이터 (샘플)","basis_date":"2026-12-19","generated_at":"demo","sources":["demo"],"disclaimer":"실제 계좌 정보가 없는 익명 샘플입니다. 내 데이터(.json)를 불러오면 이 기기에만 저장됩니다."},"portfolio":{"app":{"unrealized_pnl_won":-19103000,"unrealized_pct":-24.47,"realized_pnl_won":16300000,"realized_pct":0.5,"dividend_gross_won":546440,"dividend_pct":0.7,"total_pnl_won":-2256560,"total_pct":-2.89},"detail":{"count":8,"principal_won":78080000,"valuation_won":58977000,"unrealized_pnl_won":-19103000,"realized_pnl_won":16300000},"implied":{"principal_won":78080000,"valuation_won":58977000,"breakeven_rise_pct":32.4},"adjusted":{"unrealized_pnl_won":-19103000,"realized_pnl_won":14250000,"dividend_net_won":470000,"dividend_gross_won":546440,"dividend_tax_won":76440,"total_pnl_won":-4383000,"gap_vs_app_won":-2126440,"gap_from_verified_won":-2050000}},"discrepancies":[{"code":"900006","name":"예시플랫폼","status":"gap","verified":true,"source":"namu","severity":"high","domino_realized_won":5000000,"adjusted_realized_won":2950000,"namu_net_won":2950000,"namu_gross_won":3050000,"namu_fee_won":100000,"gap_won":2050000,"gap_gross_won":1950000,"gap_pct_of_domino":41.0,"correction_won":-2050000,"namu_period":"2025-04-02 ~ 2026-05-27 (체결 4건, 데모)","namu_years":[],"summary":"도미노 +500만 vs 나무증권 실측 세후 +295만 — 괴리 −205만 (세전 +305만 · 제비용 10만) [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측 대조: 세후 +295만 / 세전 +305만 (제비용 10만)","대체입출고 원가처리 차이 가정(데모)"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다.","namu_trades":[{"date":"2025-04-02","side":"현금매수","shares":200,"price_won":40000,"amount_won":8000000,"realized_pnl":null,"fee":null},{"date":"2025-09-10","side":"현금매수","shares":120,"price_won":38000,"amount_won":4560000,"realized_pnl":null,"fee":null},{"date":"2026-01-22","side":"현금매도","shares":100,"price_won":36000,"amount_won":3600000,"realized_pnl":1000000,"fee":37900},{"date":"2026-06-02","side":"현금매도","shares":100,"price_won":33000,"amount_won":3300000,"realized_pnl":1950000,"fee":62100}]}],"namu_verified":[{"code":"900006","name":"예시플랫폼","status":"gap","verified":true,"source":"namu","severity":"high","domino_realized_won":5000000,"adjusted_realized_won":2950000,"namu_net_won":2950000,"namu_gross_won":3050000,"namu_fee_won":100000,"gap_won":2050000,"gap_gross_won":1950000,"gap_pct_of_domino":41.0,"correction_won":-2050000,"namu_period":"2025-04-02 ~ 2026-05-27 (체결 4건, 데모)","namu_years":[],"summary":"도미노 +500만 vs 나무증권 실측 세후 +295만 — 괴리 −205만 (세전 +305만 · 제비용 10만) [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측 대조: 세후 +295만 / 세전 +305만 (제비용 10만)","대체입출고 원가처리 차이 가정(데모)"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다.","namu_trades":[{"date":"2025-04-02","side":"현금매수","shares":200,"price_won":40000,"amount_won":8000000,"realized_pnl":null,"fee":null},{"date":"2025-09-10","side":"현금매수","shares":120,"price_won":38000,"amount_won":4560000,"realized_pnl":null,"fee":null},{"date":"2026-01-22","side":"현금매도","shares":100,"price_won":36000,"amount_won":3600000,"realized_pnl":1000000,"fee":37900},{"date":"2026-06-02","side":"현금매도","shares":100,"price_won":33000,"amount_won":3300000,"realized_pnl":1950000,"fee":62100}]},{"code":"900001","name":"데모조선","status":"match","verified":true,"source":"namu","severity":"ok","domino_realized_won":8000000,"adjusted_realized_won":8000000,"namu_net_won":8000000,"namu_gross_won":8000000,"namu_fee_won":0,"gap_won":0,"gap_gross_won":0,"gap_pct_of_domino":0.0,"correction_won":0,"namu_period":"2022 · 2025 · 2026 — 3개년 캡처 (데모)","namu_years":[{"year":2022,"realized_net_won":1000000,"fee_won":0,"sell_won":0,"buy_won":0},{"year":2025,"realized_net_won":3000000,"fee_won":0,"sell_won":0,"buy_won":0},{"year":2026,"realized_net_won":4000000,"fee_won":0,"sell_won":0,"buy_won":0}],"summary":"도미노 +800만 vs 나무증권 실측 세후 +800만 — 정상 일치 [데모]","evidence":["데모 데이터: 실제 계좌 정보가 아닙니다","나무증권 실측과 도미노 표시가 일치하는 종목 예시"],"note":"데모용 예시입니다. 내 데이터를 불러오면 실제 실측 교차검증 결과로 바뀝니다."}],"yearly":[{"year":2020,"buy_count":0,"sell_count":0,"buy_amount_won":0,"sell_amount_won":0,"turnover_won":0,"trade_count":0,"transfer_rows":0,"dividend_net_won":0,"dividend_gross_won":0},{"year":2021,"buy_count":2,"sell_count":1,"buy_amount_won":2000000,"sell_amount_won":1100000,"turnover_won":3100000,"trade_count":3,"transfer_rows":0,"dividend_net_won":0,"dividend_gross_won":0},{"year":2022,"buy_count":4,"sell_count":2,"buy_amount_won":6000000,"sell_amount_won":4500000,"turnover_won":10500000,"trade_count":6,"transfer_rows":0,"dividend_net_won":5000,"dividend_gross_won":5000},{"year":2023,"buy_count":5,"sell_count":3,"buy_amount_won":8000000,"sell_amount_won":6000000,"turnover_won":14000000,"trade_count":8,"transfer_rows":1,"dividend_net_won":10000,"dividend_gross_won":11800},{"year":2024,"buy_count":8,"sell_count":5,"buy_amount_won":12000000,"sell_amount_won":9000000,"turnover_won":21000000,"trade_count":13,"transfer_rows":0,"dividend_net_won":90000,"dividend_gross_won":106380},{"year":2025,"buy_count":30,"sell_count":20,"buy_amount_won":35000000,"sell_amount_won":28000000,"turnover_won":63000000,"trade_count":50,"transfer_rows":4,"dividend_net_won":150000,"dividend_gross_won":177300},{"year":2026,"buy_count":45,"sell_count":35,"buy_amount_won":55000000,"sell_amount_won":48000000,"turnover_won":103000000,"trade_count":80,"transfer_rows":6,"dividend_net_won":195000,"dividend_gross_won":222360}],"dividends":{"total_net_won":470000,"total_gross_won":546440,"app_gross_won":546440,"tax_won":76440,"effective_tax_pct":14.0,"entries":41,"first_pay_date":"2022-04-05","last_pay_date":"2026-12-10","by_year":[{"year":2020,"net_won":0,"gross_won":0,"tax_won":0,"entries":0,"return_pct":null},{"year":2021,"net_won":0,"gross_won":0,"tax_won":0,"entries":0,"return_pct":null},{"year":2022,"net_won":5000,"gross_won":5000,"tax_won":0,"entries":1,"return_pct":null},{"year":2023,"net_won":10000,"gross_won":11800,"tax_won":1800,"entries":2,"return_pct":null},{"year":2024,"net_won":90000,"gross_won":106380,"tax_won":16380,"entries":5,"return_pct":null},{"year":2025,"net_won":150000,"gross_won":177300,"tax_won":27300,"entries":13,"return_pct":null},{"year":2026,"net_won":195000,"gross_won":222360,"tax_won":27360,"entries":26,"return_pct":null}],"by_stock":[{"rank":1,"name":"데모조선","asset_type":"국내주식","entries":2,"net_won":300000,"gross_won":354600,"share_pct":63.8,"years":[2025,2026]},{"rank":2,"name":"예시에너지","asset_type":"국내주식","entries":1,"net_won":120000,"gross_won":141840,"share_pct":25.5,"years":[2026]},{"rank":3,"name":"데모 배당 ETF","asset_type":"국내ETF(분배금)","entries":6,"net_won":45000,"gross_won":45000,"share_pct":9.6,"years":[2024,2025,2026]},{"rank":4,"name":"데모 나스닥 ETF","asset_type":"국내ETF(분배금)","entries":2,"net_won":5000,"gross_won":5000,"share_pct":1.1,"years":[2025,2026]}],"by_month":[{"month":"2026-04","net_won":150000,"entries":1},{"month":"2026-12","net_won":15000,"entries":2}],"by_asset":[{"asset_type":"국내주식","entries":3,"net_won":420000,"gross_won_est":496440,"tax_won_est":76440,"share_of_net_pct":89.4},{"asset_type":"국내ETF(분배금)","entries":8,"net_won":50000,"gross_won_est":50000,"tax_won_est":0,"share_of_net_pct":10.6}],"recent3":{"years":[2024,2025,2026],"net_won":435000,"monthly_avg_won":12083,"avg_year_won":145000,"y2026_net_won":195000,"y2026_monthly_won":16250}},"stocks":[{"code":"900001","name":"데모조선","market":"KR","shares_held":500,"principal_won":50000000,"valuation_won":35000000,"current_price_won":70000,"avg_price_won":100000,"unrealized_pnl_won":-15000000,"unrealized_pct":-30.0,"realized_pnl_won":8000000,"dividend_net_won":300000,"dividend_gross_won":354600,"dividend_entries":2,"first_trade_date":"2022-03-14","last_trade_date":"2026-08-20","namu_verified":true,"namu_status":"match","namu_net_won":8000000,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":7,"buy_count":4,"sell_count":3,"trades":[["2022-03-14","매수",300.0,100000.0,30000000.0],["2022-11-02","매도",-100.0,88000.0,8800000.0],["2023-04-12","매도",-50.0,82000.0,4100000.0],["2025-03-05","매수",130.0,130000.0,16900000.0],["2025-07-18","매수",120.0,110000.0,13200000.0],["2026-02-11","매도",-100.0,76000.0,7600000.0],["2026-08-20","매수",100.0,69000.0,6900000.0]],"dividends":[{"date":"2025-04-03","net_won":150000,"gross_won":177300},{"date":"2026-04-03","net_won":150000,"gross_won":177300}]},{"code":"900002","name":"예시에너지","market":"KR","shares_held":1000,"principal_won":12000000,"valuation_won":9500000,"current_price_won":9500,"avg_price_won":12000,"unrealized_pnl_won":-2500000,"unrealized_pct":-20.83,"realized_pnl_won":1200000,"dividend_net_won":120000,"dividend_gross_won":141840,"dividend_entries":1,"first_trade_date":"2023-05-02","last_trade_date":"2026-06-11","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":4,"buy_count":2,"sell_count":2,"trades":[["2023-05-02","매수",800.0,12000.0,9600000.0],["2024-01-15","매도",-300.0,13500.0,4050000.0],["2025-04-21","매수",500.0,8200.0,4100000.0],["2026-06-11","매도",-200.0,9800.0,1960000.0]],"dividends":[{"date":"2026-03-20","net_won":120000,"gross_won":141840}]},{"code":"900003","name":"샘플모터스","market":"KR","shares_held":200,"principal_won":6000000,"valuation_won":5200000,"current_price_won":26000,"avg_price_won":30000,"unrealized_pnl_won":-800000,"unrealized_pct":-13.33,"realized_pnl_won":-500000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-01-08","last_trade_date":"2026-04-22","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":2,"sell_count":1,"trades":[["2025-01-08","매수",200.0,30000.0,6000000.0],["2026-04-22","매도",-100.0,25500.0,2550000.0],["2026-04-29","매수",100.0,27000.0,2700000.0]],"dividends":[]},{"code":"900006","name":"예시플랫폼","market":"KR","shares_held":120,"principal_won":4800000,"valuation_won":3600000,"current_price_won":30000,"avg_price_won":40000,"unrealized_pnl_won":-1200000,"unrealized_pct":-25.0,"realized_pnl_won":5000000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-04-01","last_trade_date":"2026-05-29","namu_verified":true,"namu_status":"gap","namu_net_won":2950000,"has_discrepancy":true,"discrepancy_severity":"high","trade_count":4,"buy_count":2,"sell_count":2,"trades":[["2025-04-01","매수",200.0,40000.0,8000000.0],["2025-09-09","매수",120.0,38000.0,4560000.0],["2026-01-20","매도",-100.0,36000.0,3600000.0],["2026-05-29","매도",-100.0,33000.0,3300000.0]],"dividends":[]},{"code":"900010","name":"데모 배당 ETF","market":"ETF","shares_held":300,"principal_won":3150000,"valuation_won":3360000,"current_price_won":11200,"avg_price_won":10500,"unrealized_pnl_won":210000,"unrealized_pct":6.67,"realized_pnl_won":0,"dividend_net_won":45000,"dividend_gross_won":45000,"dividend_entries":6,"first_trade_date":"2024-02-19","last_trade_date":"2026-10-15","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":3,"sell_count":0,"trades":[["2024-02-19","매수",100.0,10200.0,1020000.0],["2025-03-10","매수",100.0,10500.0,1050000.0],["2026-01-14","매수",100.0,10800.0,1080000.0]],"dividends":[{"date":"2024-06-10","net_won":5000,"gross_won":5000},{"date":"2024-12-10","net_won":5000,"gross_won":5000},{"date":"2025-06-10","net_won":8000,"gross_won":8000},{"date":"2025-12-10","net_won":8000,"gross_won":8000},{"date":"2026-06-10","net_won":9000,"gross_won":9000},{"date":"2026-12-10","net_won":10000,"gross_won":10000}]},{"code":"900011","name":"데모 나스닥 ETF","market":"ETF","shares_held":100,"principal_won":2000000,"valuation_won":2200000,"current_price_won":22000,"avg_price_won":20000,"unrealized_pnl_won":200000,"unrealized_pct":10.0,"realized_pnl_won":0,"dividend_net_won":5000,"dividend_gross_won":5000,"dividend_entries":2,"first_trade_date":"2024-02-19","last_trade_date":"2026-10-15","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":2,"buy_count":2,"sell_count":0,"trades":[["2024-02-19","매수",60.0,19500.0,1170000.0],["2025-05-12","매수",40.0,20750.0,830000.0]],"dividends":[{"date":"2025-12-15","net_won":2000,"gross_won":2000},{"date":"2026-12-15","net_won":3000,"gross_won":3000}]},{"code":"900004","name":"샘플반도체","market":"KR","shares_held":1,"principal_won":80000,"valuation_won":55000,"current_price_won":55000,"avg_price_won":80000,"unrealized_pnl_won":-25000,"unrealized_pct":-31.25,"realized_pnl_won":3000000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-06-03","last_trade_date":"2026-02-10","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":3,"buy_count":1,"sell_count":1,"trades":[["2025-06-03","매수",100.0,80000.0,8000000.0],["2025-11-20","매도",-99.0,62000.0,6138000.0],["2026-02-10","대체입고",0.0,0.0,0.0]],"dividends":[]},{"code":"900005","name":"데모게임즈","market":"KR","shares_held":1,"principal_won":50000,"valuation_won":62000,"current_price_won":62000,"avg_price_won":50000,"unrealized_pnl_won":12000,"unrealized_pct":24.0,"realized_pnl_won":-400000,"dividend_net_won":0,"dividend_gross_won":0,"dividend_entries":0,"first_trade_date":"2025-09-12","last_trade_date":"2026-01-19","namu_verified":false,"namu_status":null,"namu_net_won":null,"has_discrepancy":false,"discrepancy_severity":null,"trade_count":2,"buy_count":1,"sell_count":1,"trades":[["2025-09-12","매수",50.0,50000.0,2500000.0],["2026-01-19","매도",-49.0,58000.0,2842000.0]],"dividends":[]}],"patterns":{"concentration":{"top6_share_pct":99.8,"top6_principal_won":77950000,"total_principal_won":78080000,"top":[{"code":"900001","name":"데모조선","principal_won":50000000,"valuation_won":35000000,"share_pct":64.0},{"code":"900002","name":"예시에너지","principal_won":12000000,"valuation_won":9500000,"share_pct":15.4},{"code":"900003","name":"샘플모터스","principal_won":6000000,"valuation_won":5200000,"share_pct":7.7},{"code":"900006","name":"예시플랫폼","principal_won":4800000,"valuation_won":3600000,"share_pct":6.1},{"code":"900010","name":"데모 배당 ETF","principal_won":3150000,"valuation_won":3360000,"share_pct":4.0},{"code":"900011","name":"데모 나스닥 ETF","principal_won":2000000,"valuation_won":2200000,"share_pct":2.6},{"code":"900004","name":"샘플반도체","principal_won":80000,"valuation_won":55000,"share_pct":0.1},{"code":"900005","name":"데모게임즈","principal_won":50000,"valuation_won":62000,"share_pct":0.1}]},"turnover":{"y2025_won":63000000,"y2026_won":103000000,"sum_2y_won":166000000,"total_won":214600000,"share_2y_pct":77.4,"trades_2y":130,"trades_total":166,"trades_2y_pct":78.3,"sell_2y_won":76000000,"est_cost_rate_pct":0.18,"est_cost_won":136800,"est_cost_basis":"데모: 매도금액 × 0.18%"},"stop_loss_reentry":{"count":2,"cases":[{"name":"예시에너지","code":"900002","sell_date":"2024-01-15","sell_price_won":8200,"sell_loss_pct":-18.0,"buy_date":"2025-04-21","buy_price_won":14500,"ratio":1.77},{"name":"데모조선","code":"900001","sell_date":"2023-04-12","sell_price_won":82000,"sell_loss_pct":-18.0,"buy_date":"2025-03-05","buy_price_won":130000,"ratio":1.59}]},"high_price_chasing":{"share_85_pct":38.2,"share_95_pct":12.4,"total_buy_won":118000000,"top":[{"name":"데모조선","code":"900001","share_85_pct":55.0,"buy_amount_won":57000000,"high_amount_won":31350000,"max_buy_price_won":130000,"current_price_won":70000},{"name":"예시에너지","code":"900002","share_85_pct":12.0,"buy_amount_won":12000000,"high_amount_won":1440000,"max_buy_price_won":12000,"current_price_won":9500},{"name":"예시플랫폼","code":"900006","share_85_pct":80.0,"buy_amount_won":8000000,"high_amount_won":6400000,"max_buy_price_won":40000,"current_price_won":30000}]},"etf_vs_single":{"etf":{"count":2,"principal_won":5150000,"valuation_won":5560000,"unrealized_pnl_won":410000,"unrealized_pct":7.96},"single":{"count":6,"principal_won":72930000,"valuation_won":53417000,"unrealized_pnl_won":-19513000,"unrealized_pct":-26.76},"etf_list":[{"name":"데모 배당 ETF","principal_won":3150000,"valuation_won":3360000,"unrealized_pnl_won":210000,"unrealized_pct":6.67},{"name":"데모 나스닥 ETF","principal_won":2000000,"valuation_won":2200000,"unrealized_pnl_won":200000,"unrealized_pct":10.0}],"one_share":{"count":2,"count_one":2,"count_fractional":0,"names":["샘플반도체","데모게임즈"]}}},"realized_by_stock":[{"rank":1,"name":"데모조선","avg_sell_price_won":87000,"realized_pnl_won":8000000,"return_pct":12.4},{"rank":2,"name":"예시플랫폼","avg_sell_price_won":34500,"realized_pnl_won":5000000,"return_pct":8.2},{"rank":3,"name":"샘플반도체","avg_sell_price_won":62000,"realized_pnl_won":3000000,"return_pct":21.0},{"rank":4,"name":"예시에너지","avg_sell_price_won":13500,"realized_pnl_won":1200000,"return_pct":5.5},{"rank":5,"name":"데모소재","avg_sell_price_won":21000,"realized_pnl_won":420000,"return_pct":2.1},{"rank":6,"name":"샘플물류","avg_sell_price_won":15400,"realized_pnl_won":90000,"return_pct":0.6},{"rank":7,"name":"데모바이오","avg_sell_price_won":11800,"realized_pnl_won":-350000,"return_pct":-4.2},{"rank":8,"name":"데모게임즈","avg_sell_price_won":58000,"realized_pnl_won":-400000,"return_pct":-6.8},{"rank":9,"name":"샘플모터스","avg_sell_price_won":25500,"realized_pnl_won":-500000,"return_pct":-9.1},{"rank":10,"name":"예시배터리","avg_sell_price_won":31000,"realized_pnl_won":-900000,"return_pct":-14.5},{"rank":11,"name":"샘플바이오","avg_sell_price_won":14200,"realized_pnl_won":-1500000,"return_pct":-22.0},{"rank":12,"name":"데모레버리지","avg_sell_price_won":22000,"realized_pnl_won":-2300000,"return_pct":-31.4}],"trend_series":[{"date":"2021-12-20","principal_won":5410000,"asset_won":4938562},{"date":"2021-12-27","principal_won":5410000,"asset_won":4958371},{"date":"2022-01-03","principal_won":5410000,"asset_won":5043920},{"date":"2022-01-10","principal_won":5410000,"asset_won":5084544},{"date":"2022-01-17","principal_won":5410000,"asset_won":4920926},{"date":"2022-01-24","principal_won":5410000,"asset_won":4852918},{"date":"2022-01-31","principal_won":5410000,"asset_won":4742864},{"date":"2022-02-07","principal_won":5410000,"asset_won":4808206},{"date":"2022-02-14","principal_won":5410000,"asset_won":4816929},{"date":"2022-02-21","principal_won":5410000,"asset_won":4927961},{"date":"2022-02-28","principal_won":5410000,"asset_won":4860446},{"date":"2022-03-07","principal_won":5410000,"asset_won":4823401},{"date":"2022-03-14","principal_won":35410000,"asset_won":12939062},{"date":"2022-03-21","principal_won":35410000,"asset_won":13230580},{"date":"2022-03-28","principal_won":35410000,"asset_won":13328461},{"date":"2022-04-04","principal_won":35410000,"asset_won":13482705},{"date":"2022-04-11","principal_won":35410000,"asset_won":13525147},{"date":"2022-04-18","principal_won":35410000,"asset_won":12693499},{"date":"2022-04-25","principal_won":35410000,"asset_won":13226104},{"date":"2022-05-02","principal_won":35410000,"asset_won":13443387},{"date":"2022-05-09","principal_won":35410000,"asset_won":13740942},{"date":"2022-05-16","principal_won":35410000,"asset_won":14453482},{"date":"2022-05-23","principal_won":35410000,"asset_won":14788719},{"date":"2022-05-30","principal_won":35410000,"asset_won":14588028},{"date":"2022-06-06","principal_won":35410000,"asset_won":14777780},{"date":"2022-06-13","principal_won":35410000,"asset_won":14743378},{"date":"2022-06-20","principal_won":35410000,"asset_won":14922582},{"date":"2022-06-27","principal_won":35410000,"asset_won":15180049},{"date":"2022-07-04","principal_won":35410000,"asset_won":15390668},{"date":"2022-07-11","principal_won":35410000,"asset_won":15140929},{"date":"2022-07-18","principal_won":35410000,"asset_won":15584752},{"date":"2022-07-25","principal_won":35410000,"asset_won":15395402},{"date":"2022-08-01","principal_won":35410000,"asset_won":15031114},{"date":"2022-08-08","principal_won":35410000,"asset_won":15079209},{"date":"2022-08-15","principal_won":35410000,"asset_won":14982930},{"date":"2022-08-22","principal_won":35410000,"asset_won":15027322},{"date":"2022-08-29","principal_won":35410000,"asset_won":14462978},{"date":"2022-09-05","principal_won":35410000,"asset_won":14696412},{"date":"2022-09-12","principal_won":35410000,"asset_won":15072578},{"date":"2022-09-19","principal_won":35410000,"asset_won":15277543},{"date":"2022-09-26","principal_won":35410000,"asset_won":15562759},{"date":"2022-10-03","principal_won":35410000,"asset_won":14925079},{"date":"2022-10-10","principal_won":35410000,"asset_won":15010673},{"date":"2022-10-17","principal_won":35410000,"asset_won":14835748},{"date":"2022-10-24","principal_won":35410000,"asset_won":14814988},{"date":"2022-10-31","principal_won":35410000,"asset_won":14684247},{"date":"2022-11-07","principal_won":26610000,"asset_won":11192551},{"date":"2022-11-14","principal_won":26610000,"asset_won":10969920},{"date":"2022-11-21","principal_won":26610000,"asset_won":11310428},{"date":"2022-11-28","principal_won":26610000,"asset_won":11542955},{"date":"2022-12-05","principal_won":26610000,"asset_won":11478250},{"date":"2022-12-12","principal_won":26610000,"asset_won":11616628},{"date":"2022-12-19","principal_won":26610000,"asset_won":11728299},{"date":"2022-12-26","principal_won":26610000,"asset_won":11589209},{"date":"2023-01-02","principal_won":26610000,"asset_won":11983630},{"date":"2023-01-09","principal_won":26610000,"asset_won":11785917},{"date":"2023-01-16","principal_won":26610000,"asset_won":11673089},{"date":"2023-01-23","principal_won":26610000,"asset_won":11632701},{"date":"2023-01-30","principal_won":26610000,"asset_won":11749648},{"date":"2023-02-06","principal_won":26610000,"asset_won":11956338},{"date":"2023-02-13","principal_won":26610000,"asset_won":11744762},{"date":"2023-02-20","principal_won":26610000,"asset_won":11208807},{"date":"2023-02-27","principal_won":26610000,"asset_won":10778005},{"date":"2023-03-06","principal_won":26610000,"asset_won":10767510},{"date":"2023-03-13","principal_won":26610000,"asset_won":10996808},{"date":"2023-03-20","principal_won":26610000,"asset_won":10953842},{"date":"2023-03-27","principal_won":26610000,"asset_won":11269179},{"date":"2023-04-03","principal_won":26610000,"asset_won":11529172},{"date":"2023-04-10","principal_won":26610000,"asset_won":11728107},{"date":"2023-04-17","principal_won":22510000,"asset_won":10126058},{"date":"2023-04-24","principal_won":22510000,"asset_won":10034108},{"date":"2023-05-01","principal_won":22510000,"asset_won":9833873},{"date":"2023-05-08","principal_won":32110000,"asset_won":17274514},{"date":"2023-05-15","principal_won":32110000,"asset_won":17322632},{"date":"2023-05-22","principal_won":32110000,"asset_won":17446376},{"date":"2023-05-29","principal_won":32110000,"asset_won":17642529},{"date":"2023-06-05","principal_won":32110000,"asset_won":18420707},{"date":"2023-06-12","principal_won":32110000,"asset_won":18341084},{"date":"2023-06-19","principal_won":32110000,"asset_won":18078901},{"date":"2023-06-26","principal_won":32110000,"asset_won":17929706},{"date":"2023-07-03","principal_won":32110000,"asset_won":18014022},{"date":"2023-07-10","principal_won":32110000,"asset_won":17675713},{"date":"2023-07-17","principal_won":32110000,"asset_won":17249976},{"date":"2023-07-24","principal_won":32110000,"asset_won":17386723},{"date":"2023-07-31","principal_won":32110000,"asset_won":17621050},{"date":"2023-08-07","principal_won":32110000,"asset_won":17384859},{"date":"2023-08-14","principal_won":32110000,"asset_won":17195016},{"date":"2023-08-21","principal_won":32110000,"asset_won":17342681},{"date":"2023-08-28","principal_won":32110000,"asset_won":17454795},{"date":"2023-09-04","principal_won":32110000,"asset_won":17819269},{"date":"2023-09-11","principal_won":32110000,"asset_won":17881753},{"date":"2023-09-18","principal_won":32110000,"asset_won":18333268},{"date":"2023-09-25","principal_won":32110000,"asset_won":18359735},{"date":"2023-10-02","principal_won":32110000,"asset_won":18104375},{"date":"2023-10-09","principal_won":32110000,"asset_won":17877822},{"date":"2023-10-16","principal_won":32110000,"asset_won":17902926},{"date":"2023-10-23","principal_won":32110000,"asset_won":18585449},{"date":"2023-10-30","principal_won":32110000,"asset_won":18605019},{"date":"2023-11-06","principal_won":32110000,"asset_won":18742411},{"date":"2023-11-13","principal_won":32110000,"asset_won":18926793},{"date":"2023-11-20","principal_won":32110000,"asset_won":19200720},{"date":"2023-11-27","principal_won":32110000,"asset_won":19591125},{"date":"2023-12-04","principal_won":32110000,"asset_won":19280676},{"date":"2023-12-11","principal_won":32110000,"asset_won":19297706},{"date":"2023-12-18","principal_won":32110000,"asset_won":19186141},{"date":"2023-12-25","principal_won":32110000,"asset_won":19572503},{"date":"2024-01-01","principal_won":32110000,"asset_won":18757215},{"date":"2024-01-08","principal_won":32110000,"asset_won":18335541},{"date":"2024-01-15","principal_won":28060000,"asset_won":16400558},{"date":"2024-01-22","principal_won":28060000,"asset_won":16915821},{"date":"2024-01-29","principal_won":28060000,"asset_won":16651695},{"date":"2024-02-05","principal_won":28060000,"asset_won":16501444},{"date":"2024-02-12","principal_won":28060000,"asset_won":16004955},{"date":"2024-02-19","principal_won":30250000,"asset_won":18116147},{"date":"2024-02-26","principal_won":30250000,"asset_won":18007261},{"date":"2024-03-04","principal_won":30250000,"asset_won":18187083},{"date":"2024-03-11","principal_won":30250000,"asset_won":17728240},{"date":"2024-03-18","principal_won":30250000,"asset_won":17901850},{"date":"2024-03-25","principal_won":30250000,"asset_won":18734931},{"date":"2024-04-01","principal_won":30250000,"asset_won":18532597},{"date":"2024-04-08","principal_won":30250000,"asset_won":18100407},{"date":"2024-04-15","principal_won":30250000,"asset_won":18118204},{"date":"2024-04-22","principal_won":30250000,"asset_won":18259653},{"date":"2024-04-29","principal_won":30250000,"asset_won":18439302},{"date":"2024-05-06","principal_won":30250000,"asset_won":18922492},{"date":"2024-05-13","principal_won":30250000,"asset_won":19068683},{"date":"2024-05-20","principal_won":30250000,"asset_won":19190371},{"date":"2024-05-27","principal_won":30250000,"asset_won":19297772},{"date":"2024-06-03","principal_won":30250000,"asset_won":19340803},{"date":"2024-06-10","principal_won":30250000,"asset_won":18960732},{"date":"2024-06-17","principal_won":30250000,"asset_won":19142951},{"date":"2024-06-24","principal_won":30250000,"asset_won":19164024},{"date":"2024-07-01","principal_won":30250000,"asset_won":19071882},{"date":"2024-07-08","principal_won":30250000,"asset_won":19248189},{"date":"2024-07-15","principal_won":30250000,"asset_won":19452562},{"date":"2024-07-22","principal_won":30250000,"asset_won":20304330},{"date":"2024-07-29","principal_won":30250000,"asset_won":19907764},{"date":"2024-08-05","principal_won":30250000,"asset_won":20498630},{"date":"2024-08-12","principal_won":30250000,"asset_won":20262436},{"date":"2024-08-19","principal_won":30250000,"asset_won":20729487},{"date":"2024-08-26","principal_won":30250000,"asset_won":21022350},{"date":"2024-09-02","principal_won":30250000,"asset_won":21529797},{"date":"2024-09-09","principal_won":30250000,"asset_won":21421541},{"date":"2024-09-16","principal_won":30250000,"asset_won":21445777},{"date":"2024-09-23","principal_won":30250000,"asset_won":21206320},{"date":"2024-09-30","principal_won":30250000,"asset_won":20579573},{"date":"2024-10-07","principal_won":30250000,"asset_won":20997673},{"date":"2024-10-14","principal_won":30250000,"asset_won":21391216},{"date":"2024-10-21","principal_won":30250000,"asset_won":20574566},{"date":"2024-10-28","principal_won":30250000,"asset_won":20958113},{"date":"2024-11-04","principal_won":30250000,"asset_won":21692128},{"date":"2024-11-11","principal_won":30250000,"asset_won":21664831},{"date":"2024-11-18","principal_won":30250000,"asset_won":22090713},{"date":"2024-11-25","principal_won":30250000,"asset_won":22732013},{"date":"2024-12-02","principal_won":30250000,"asset_won":22732825},{"date":"2024-12-09","principal_won":30250000,"asset_won":23102755},{"date":"2024-12-16","principal_won":30250000,"asset_won":23331629},{"date":"2024-12-23","principal_won":30250000,"asset_won":24004051},{"date":"2024-12-30","principal_won":30250000,"asset_won":23831296},{"date":"2025-01-06","principal_won":30250000,"asset_won":24475364},{"date":"2025-01-13","principal_won":36250000,"asset_won":29091796},{"date":"2025-01-20","principal_won":36250000,"asset_won":29351850},{"date":"2025-01-27","principal_won":36250000,"asset_won":28524851},{"date":"2025-02-03","principal_won":36250000,"asset_won":28149587},{"date":"2025-02-10","principal_won":36250000,"asset_won":28566386},{"date":"2025-02-17","principal_won":36250000,"asset_won":28623273},{"date":"2025-02-24","principal_won":36250000,"asset_won":28414697},{"date":"2025-03-03","principal_won":36250000,"asset_won":28873023},{"date":"2025-03-10","principal_won":54200000,"asset_won":37970152},{"date":"2025-03-17","principal_won":54200000,"asset_won":38124952},{"date":"2025-03-24","principal_won":54200000,"asset_won":38143558},{"date":"2025-03-31","principal_won":54200000,"asset_won":38019209},{"date":"2025-04-07","principal_won":62200000,"asset_won":44326876},{"date":"2025-04-14","principal_won":62200000,"asset_won":44078796},{"date":"2025-04-21","principal_won":66300000,"asset_won":47823232},{"date":"2025-04-28","principal_won":66300000,"asset_won":49281928},{"date":"2025-05-05","principal_won":66300000,"asset_won":50022040},{"date":"2025-05-12","principal_won":67130000,"asset_won":49806908},{"date":"2025-05-19","principal_won":67130000,"asset_won":50636741},{"date":"2025-05-26","principal_won":67130000,"asset_won":49397784},{"date":"2025-06-02","principal_won":67130000,"asset_won":50134991},{"date":"2025-06-09","principal_won":75130000,"asset_won":55546535},{"date":"2025-06-16","principal_won":75130000,"asset_won":54625004},{"date":"2025-06-23","principal_won":75130000,"asset_won":55230982},{"date":"2025-06-30","principal_won":75130000,"asset_won":54756519},{"date":"2025-07-07","principal_won":75130000,"asset_won":54582205},{"date":"2025-07-14","principal_won":75130000,"asset_won":54822917},{"date":"2025-07-21","principal_won":88330000,"asset_won":62220490},{"date":"2025-07-28","principal_won":88330000,"asset_won":61215732},{"date":"2025-08-04","principal_won":88330000,"asset_won":61533062},{"date":"2025-08-11","principal_won":88330000,"asset_won":61265174},{"date":"2025-08-18","principal_won":88330000,"asset_won":60540947},{"date":"2025-08-25","principal_won":88330000,"asset_won":61906408},{"date":"2025-09-01","principal_won":88330000,"asset_won":62189831},{"date":"2025-09-08","principal_won":88330000,"asset_won":61199260},{"date":"2025-09-15","principal_won":95390000,"asset_won":67680519},{"date":"2025-09-22","principal_won":95390000,"asset_won":67116739},{"date":"2025-09-29","principal_won":95390000,"asset_won":66970127},{"date":"2025-10-06","principal_won":95390000,"asset_won":67452444},{"date":"2025-10-13","principal_won":95390000,"asset_won":68936641},{"date":"2025-10-20","principal_won":95390000,"asset_won":68901610},{"date":"2025-10-27","principal_won":95390000,"asset_won":70598728},{"date":"2025-11-03","principal_won":95390000,"asset_won":70501483},{"date":"2025-11-10","principal_won":95390000,"asset_won":70608207},{"date":"2025-11-17","principal_won":95390000,"asset_won":70026186},{"date":"2025-11-24","principal_won":89252000,"asset_won":64023482},{"date":"2025-12-01","principal_won":89252000,"asset_won":64399960},{"date":"2025-12-08","principal_won":89252000,"asset_won":62813014},{"date":"2025-12-15","principal_won":89252000,"asset_won":63031556},{"date":"2025-12-22","principal_won":89252000,"asset_won":64777364},{"date":"2025-12-29","principal_won":89252000,"asset_won":64398008},{"date":"2026-01-05","principal_won":89252000,"asset_won":64721291},{"date":"2026-01-12","principal_won":89252000,"asset_won":64637292},{"date":"2026-01-19","principal_won":87490000,"asset_won":60521888},{"date":"2026-01-26","principal_won":83890000,"asset_won":60542428},{"date":"2026-02-02","principal_won":83890000,"asset_won":60943985},{"date":"2026-02-09","principal_won":83890000,"asset_won":61510014},{"date":"2026-02-16","principal_won":76290000,"asset_won":54703450},{"date":"2026-02-23","principal_won":76290000,"asset_won":55638308},{"date":"2026-03-02","principal_won":76290000,"asset_won":56760543},{"date":"2026-03-09","principal_won":76290000,"asset_won":57456789},{"date":"2026-03-16","principal_won":76290000,"asset_won":58509134},{"date":"2026-03-23","principal_won":76290000,"asset_won":56297486},{"date":"2026-03-30","principal_won":76290000,"asset_won":56088503},{"date":"2026-04-06","principal_won":76290000,"asset_won":55147879},{"date":"2026-04-13","principal_won":76290000,"asset_won":54000238},{"date":"2026-04-20","principal_won":76290000,"asset_won":53415105},{"date":"2026-04-27","principal_won":73740000,"asset_won":51227208},{"date":"2026-05-04","principal_won":76440000,"asset_won":54110710},{"date":"2026-05-11","principal_won":76440000,"asset_won":54086479},{"date":"2026-05-18","principal_won":76440000,"asset_won":52515392},{"date":"2026-05-25","principal_won":76440000,"asset_won":52546816},{"date":"2026-06-01","principal_won":73140000,"asset_won":48218088},{"date":"2026-06-08","principal_won":73140000,"asset_won":48930519},{"date":"2026-06-15","principal_won":71180000,"asset_won":47575933},{"date":"2026-06-22","principal_won":71180000,"asset_won":47898816},{"date":"2026-06-29","principal_won":71180000,"asset_won":48490216},{"date":"2026-07-06","principal_won":71180000,"asset_won":49549815},{"date":"2026-07-13","principal_won":71180000,"asset_won":49526957},{"date":"2026-07-20","principal_won":71180000,"asset_won":49897870},{"date":"2026-07-27","principal_won":71180000,"asset_won":50083091},{"date":"2026-08-03","principal_won":71180000,"asset_won":49193966},{"date":"2026-08-10","principal_won":71180000,"asset_won":50773889},{"date":"2026-08-17","principal_won":71180000,"asset_won":50770705},{"date":"2026-08-24","principal_won":78080000,"asset_won":59024163},{"date":"2026-08-31","principal_won":78080000,"asset_won":59019887},{"date":"2026-09-07","principal_won":78080000,"asset_won":59185778},{"date":"2026-09-14","principal_won":78080000,"asset_won":58019007},{"date":"2026-09-21","principal_won":78080000,"asset_won":60682774},{"date":"2026-09-28","principal_won":78080000,"asset_won":62171017},{"date":"2026-10-05","principal_won":78080000,"asset_won":58340764},{"date":"2026-10-12","principal_won":78080000,"asset_won":57802182},{"date":"2026-10-19","principal_won":78080000,"asset_won":57191745},{"date":"2026-10-26","principal_won":78080000,"asset_won":55776369},{"date":"2026-11-02","principal_won":78080000,"asset_won":57483406},{"date":"2026-11-09","principal_won":78080000,"asset_won":56715862},{"date":"2026-11-16","principal_won":78080000,"asset_won":56429097},{"date":"2026-11-23","principal_won":78080000,"asset_won":55729412},{"date":"2026-11-30","principal_won":78080000,"asset_won":57704933},{"date":"2026-12-07","principal_won":78080000,"asset_won":60769236},{"date":"2026-12-14","principal_won":78080000,"asset_won":59785887},{"date":"2026-12-19","principal_won":78080000,"asset_won":58977000}],"trend_meta":{"method":"demo-synthetic","basis_date":"2026-12-19","anchor_valuation_won":58977000,"anchor_principal_won":78080000,"points":262,"first_date":"2021-12-20","last_date":"2026-12-19","note":"데모용 가상 추이입니다."}};
 
 function num(v){ var n = Number(v); return isFinite(n) ? n : 0; }
 function fmt(n){ return Math.round(num(n)).toLocaleString('ko-KR'); }
@@ -787,7 +897,8 @@ var state = {
   view: 'score', scoreMode: 'app', trendPeriod: '5y',
   tlCode: null, tlLimit: 40,
   realizedMode: 'top', realizedQuery: '', realizedLimit: 30,
-  simCode: null, simAddMan: 0, simTarget: null
+  simCode: null, simAddMan: 0, simTarget: null,
+  admin: false, syncAt: ''
 };
 
 /* ========================================================== 4. 합산 뷰 (5년 번들 + 시트 기록 + 실시간 시세) */
@@ -845,8 +956,11 @@ function computeTurnover(yearly, base){
 function buildView(){
   var m = state.mirror || DEMO_MIRROR;
   var pf = m.portfolio;
-  var mergeExtras = state.mirrorReal || state.demo;
-  var extras = mergeExtras ? collectExtras(state.data) : { trades:[], divTrades:[], divRows:[] };
+  var rawExtras = collectExtras(state.data);
+  var hasSheetExtras = !!(rawExtras.trades.length || rawExtras.divTrades.length || rawExtras.divRows.length);
+  /* 시트에 매매·배당 기록이 있으면 번들(실제 번들·데모)과 관계없이 항상 합산한다 — 기록이 화면에서 빠지지 않게 */
+  var mergeExtras = state.mirrorReal || state.demo || hasSheetExtras;
+  var extras = mergeExtras ? rawExtras : { trades:[], divTrades:[], divRows:[] };
   var prices = state.data.prices || {};
 
   var stocks = m.stocks.map(function(s){
@@ -1053,6 +1167,7 @@ function buildView(){
   var v = {
     stocks: stocks, portfolio: portfolio, yearly: yearly, dividends: dividends, realized_by_stock: realized,
     namu_verified: m.namu_verified || [], discrepancies: m.discrepancies || [], patterns: patterns,
+    trend_series: Array.isArray(m.trend_series) ? m.trend_series : [],
     basisDate: (m.meta && m.meta.basis_date) || '', isDemoMirror: !state.mirrorReal,
     extraStats: { tradeCount: extraTradeCount, sellCount: extraSellCount, divCount: extraDivCount, extraRealized: extraRealized, extraBuy: extraBuy, extraSell: extraSell,
       extraDivGross: extraDivGross, extraDivNet: extraDivNet, liveCount: liveCount, liveAt: state.data.priceAt || '', mergeOn: mergeExtras },
@@ -1165,7 +1280,26 @@ function trendModel(v){
   if (!snaps.length || snaps[snaps.length - 1].date < end) snaps.push({ date:end, total:curVal, current:true });
   else snaps[snaps.length - 1].current = true;
 
-  return { pts:pts, aux:aux, snaps:snaps, snapCount:snapCount, offset:offset, totalFlow:totalFlow, minD:minD, maxD:maxD, endDate:end,
+  /* 파란 자산선: 번들의 과거 5년 주가 기반 주별 추정(trend_series) + 시트 자산추이 실측 스냅샷을 이어 붙임 */
+  var seriesRaw = (v.trend_series || []).filter(function(x){ return x && x.date && num(x.asset_won) > 0; })
+    .map(function(x){ return { date:String(x.date).slice(0, 10), total:num(x.asset_won), est:true }; })
+    .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var hasSeries = seriesRaw.length > 1;
+  var assetMap = {};
+  seriesRaw.forEach(function(p){ assetMap[p.date] = { date:p.date, total:p.total, est:true }; });
+  curve.forEach(function(c2){ assetMap[c2.date] = { date:c2.date, total:c2.total, est:false }; }); /* 실측이 같은 날짜면 실측을 쓴다 */
+  var asset = Object.keys(assetMap).sort().map(function(k){ return assetMap[k]; });
+  if (asset.length){
+    if (asset[asset.length - 1].date < end) asset.push({ date:end, total:curVal, est:true });
+    else asset[asset.length - 1].total = curVal; /* 마지막 점은 현재 평가금액에 맞춘다 */
+  }
+  if (hasSeries && seriesRaw[0].date < minD) minD = seriesRaw[0].date;
+  var seriesLast = seriesRaw.length ? seriesRaw[seriesRaw.length - 1].date : '';
+  var realAfter = curve.filter(function(c2){ return !seriesLast || c2.date > seriesLast; }).length;
+
+  return { pts:pts, aux:aux, snaps:snaps, snapCount:snapCount, hasSnap:snapCount > 0, asset:asset, hasSeries:hasSeries, seriesCount:seriesRaw.length,
+    seriesLast:seriesLast, realAfter:realAfter, stockCount:v.stocks.length,
+    offset:offset, totalFlow:totalFlow, minD:minD, maxD:maxD, endDate:end,
     curPrincipal:curPrincipal, curValuation:curVal, hasLive: v.extraStats.liveCount > 0 };
 }
 
@@ -1307,9 +1441,12 @@ function trendCardHTML(v){
   var chips = [['ytd','올해'],['6m','6달'],['1y','1년'],['5y','5년(전체)']].map(function(c){
     return '<button type="button" data-period="' + c[0] + '" class="' + (state.trendPeriod === c[0] ? 'on' : '') + '">' + c[1] + '</button>';
   }).join('');
-  var snapNote = t.snapCount > 0
-    ? ('<div class="trend-hint">📈 시트 자산추이 기록 ' + t.snapCount + '개 스냅샷으로 자산선을 그렸습니다 · 마지막 점은 현재 평가금액</div>')
-    : ('<div class="trend-hint">📈 시트 자산추이 기록이 쌓이면 매일 파란 자산선이 자동으로 이어집니다 · 지금은 현재 평가금액 점과 원금 계단선만 표시</div>');
+  var snapNote = t.hasSeries
+    ? ('<div class="trend-hint">📈 파란선: ' + t.stockCount + '종목 과거 주가 기반 추정 추이' + (t.hasSnap ? ' + 시트 자산추이 실측 ' + t.snapCount + '건 이어 붙임' : ' (시트 기록 시 실측 자동 연결)') + '</div>' +
+       '<div class="card-note" id="trendBlueNote">파란선: ' + t.stockCount + '종목 과거 주가 기반 추정 추이 (시트 기록 시 실측 자동 연결)</div>')
+    : (t.snapCount > 0
+      ? ('<div class="trend-hint">📈 시트 자산추이 기록 ' + t.snapCount + '개 스냅샷으로 자산선을 그렸습니다 · 마지막 점은 현재 평가금액</div>')
+      : ('<div class="trend-hint">📈 시트 자산추이 기록이 쌓이면 매일 파란 자산선이 자동으로 이어집니다 · 지금은 현재 평가금액 점과 원금 계단선만 표시</div>'));
   return '<div class="section-head"><div class="card-title">원금 vs 자산 추이</div><span class="badge">' + (t.hasLive ? '실시간 시세 반영' : ('기준일 ' + esc(t.endDate))) + '</span></div>' +
     '<div class="trend-nums">' +
       '<div><div class="hero-label">현재 투자 자산(평가금액)</div><div class="trend-val">' + fmt(t.curValuation) + '<small>원</small></div></div>' +
@@ -1346,6 +1483,7 @@ function bindTrend(v){
 function trPrincipalAt(t, ds){ var ans = t.offset; for (var i = 0; i < t.pts.length; i++){ if (t.pts[i].date <= ds) ans = t.pts[i].p; else break; } return ans; }
 function trAuxAt(t, ds){ var ans = { p:t.offset, gain:0, date:'' }; for (var i = 0; i < t.aux.length; i++){ if (t.aux[i].date <= ds) ans = t.aux[i]; else break; } return ans; }
 function trSnapAt(t, ds, start){ var ans = null; for (var i = 0; i < t.snaps.length; i++){ if (t.snaps[i].date <= ds && t.snaps[i].date >= start) ans = t.snaps[i]; else if (t.snaps[i].date > ds) break; } return ans; }
+function trAssetAt(t, ds){ var arr = t.asset || []; if (!arr.length) return null; var ans = arr[0]; for (var i = 0; i < arr.length; i++){ if (arr[i].date <= ds) ans = arr[i]; else break; } return ans; }
 
 function paintTrend(){
   var t = window.__snTrend, host = $('#trendChart');
@@ -1363,13 +1501,14 @@ function paintTrend(){
   t.pts.forEach(function(pt){ if (pt.date > start && pt.date <= end) vp.push(pt); });
   if (vp.length === 1 || vp[vp.length - 1].date < end) vp.push({ date:end, p:t.curPrincipal });
 
-  /* 보이는 스냅샷(자산선) — 기간 시작 직전 1점 포함해 선을 잇는다 */
+  /* 보이는 자산선 점들 — 기간 시작 직전 1점 포함해 선을 잇는다 */
   var vs = [];
-  t.snaps.forEach(function(s){ if (s.date >= start && s.date <= end) vs.push(s); });
+  (t.asset || []).forEach(function(s){ if (s.date >= start && s.date <= end) vs.push(s); });
   if (vs.length && vs[0].date > start){
-    for (var k = t.snaps.length - 1; k >= 0; k--){ if (t.snaps[k].date < start){ vs.unshift(t.snaps[k]); break; } }
+    for (var k = t.asset.length - 1; k >= 0; k--){ if (t.asset[k].date < start){ vs.unshift(t.asset[k]); break; } }
   }
-  var showAssetLine = t.snapCount > 0;
+  if (vs.length > 2 && vs[vs.length - 1].date < end) vs.push({ date:end, total:t.curValuation, est:true });
+  var showAssetLine = vs.length > 1 && (t.hasSeries || t.snapCount > 0);
 
   /* Y 범위 */
   var vals = [];
@@ -1449,17 +1588,17 @@ function paintTrend(){
     var ds = isoUTC(clamp(tt, t0, t1));
     var p = trPrincipalAt(t, ds);
     var aux = trAuxAt(t, ds);
-    var snap = trSnapAt(t, ds, start);
+    var ap = trAssetAt(t, ds);
     guide.style.display = '';
     var gy = Y(p);
     guide.innerHTML = '<line x1="' + sx.toFixed(1) + '" y1="' + yTop + '" x2="' + sx.toFixed(1) + '" y2="' + yBot + '" stroke="#6B7684" stroke-width="1.2" stroke-dasharray="4 3"/>' +
       '<circle cx="' + sx.toFixed(1) + '" cy="' + gy.toFixed(1) + '" r="4.5" fill="#8F9BAD" stroke="#FFFFFF" stroke-width="1.6"/>' +
-      (snap ? '<circle cx="' + X(snap.date).toFixed(1) + '" cy="' + Y(snap.total).toFixed(1) + '" r="4.5" fill="#3182F6" stroke="#FFFFFF" stroke-width="1.6"/>' : '');
-    var diffAmt = snap ? (snap.total - p) : aux.gain;
+      (ap ? '<circle cx="' + X(ap.date).toFixed(1) + '" cy="' + Y(ap.total).toFixed(1) + '" r="4.5" fill="#3182F6" stroke="#FFFFFF" stroke-width="1.6"/>' : '');
+    var diffAmt = ap ? (ap.total - p) : aux.gain;
     var html = '<b>' + esc(ds.replace(/-/g, '.')) + '</b>' +
       '<div><span class="tk">원금</span><span class="tv2">' + esc(won(p)) + '</span></div>' +
-      (snap
-        ? ('<div><span class="tk">자산(스냅샷)</span><span class="tv2">' + esc(won(snap.total)) + '</span></div>')
+      (ap
+        ? ('<div><span class="tk">' + (ap.est ? '자산(추정)' : '자산(실측)') + '</span><span class="tv2">' + esc(won(ap.total)) + '</span></div>')
         : ('<div><span class="tk">누적손익(추정)</span><span class="tv2">' + esc(signedWon(aux.gain)) + '</span></div>')) +
       '<div><span class="tk">원금 대비 차이</span><span class="tv2 ' + (diffAmt > 0 ? '' : '') + '">' + esc(signedWon(diffAmt)) + '</span></div>';
     tip.innerHTML = html;
@@ -1511,36 +1650,219 @@ function buyBands(trades){
   }
   return { buys:buys.length, bands:bands };
 }
+
+/* ---------- v4.1 뇌동매매 방지 복기 엔진 (v3.2 복원 · 시트 기록 state.data.trades 기준) ---------- */
+function sortTrades(list){
+  return list.map(function(t, i){ return { t:t, i:i }; }).sort(function(a, b){
+    var ai = a.t.side === 'init' ? 0 : 1, bi = b.t.side === 'init' ? 0 : 1;
+    if (ai !== bi) return ai - bi;
+    if (a.t.date !== b.t.date) return a.t.date < b.t.date ? -1 : 1;
+    return a.i - b.i;
+  }).map(function(x){ return x.t; });
+}
+/* 선입선출(FIFO)로 매수 이유 태그별 실현 손익·승률 집계 (v3.2 compute()의 tagStat·moodConfStat 이식) */
+function computeRecordStats(){
+  var trades = sortTrades(state.data.trades || []);
+  var lots = {}, tagStat = {}, moodConfStat = {}, realizedRows = [];
+  function addStat(bucket, key, pnl, cost){
+    if (!bucket[key]) bucket[key] = { n:0, wins:0, pnl:0, cost:0 };
+    var st = bucket[key];
+    st.n += 1; st.pnl += pnl; st.cost += cost;
+    if (pnl > 0) st.wins += 1;
+  }
+  trades.forEach(function(t){
+    var qty = num(t.qty), price = num(t.price);
+    if (t.side === 'init'){
+      if (!lots[t.name]) lots[t.name] = [];
+      lots[t.name].push({ qty:qty, price:price, tags:[], mood:'', conf:3, init:true });
+    } else if (t.side === 'buy'){
+      if (!lots[t.name]) lots[t.name] = [];
+      lots[t.name].push({ qty:qty, price:price, tags:(t.reasons || []).slice(), mood:t.mood, conf:num(t.confidence) || 3 });
+    } else if (t.side === 'sell'){
+      var arr = lots[t.name] || [];
+      var heldAt = arr.reduce(function(a, l){ return a + l.qty; }, 0);
+      var left = Math.min(qty, heldAt);
+      var seq = arr.filter(function(l){ return !l.init; }).concat(arr.filter(function(l){ return l.init; }));
+      seq.forEach(function(lot){
+        if (left <= 0.0001 || lot.qty <= 0.0001) return;
+        var take = Math.min(left, lot.qty), cost = take * lot.price, pnl = (price - lot.price) * take;
+        realizedRows.push({ id:t.id, date:t.date, name:t.name, pnl:pnl, qty:take, cost:cost });
+        lot.tags.forEach(function(tag){ addStat(tagStat, tag, pnl, cost); });
+        if (lot.mood){
+          var tier = (lot.conf || 3) >= 4 ? '상' : ((lot.conf || 3) <= 2 ? '하' : '중');
+          addStat(moodConfStat, lot.mood + '|' + tier, pnl, cost);
+        }
+        lot.qty -= take; left -= take;
+      });
+      lots[t.name] = arr.filter(function(l){ return l.qty > 0.0001; });
+    }
+  });
+  return { tagStat:tagStat, moodConfStat:moodConfStat, realizedRows:realizedRows };
+}
+/* 매도 복기: 판 가격 vs 지금 현재가 — 잘 팔았나(손실 방어) / 아쉬웠나(기회비용) */
+function computeSellReview(v){
+  var priceMap = {}, priceEst = {};
+  Object.keys(state.data.prices || {}).forEach(function(n){ var x = num(state.data.prices[n]); if (x > 0){ priceMap[n] = x; priceEst[n] = false; } });
+  ((v && v.stocks) || []).forEach(function(s){
+    var p = s._livePrice > 0 ? num(s._livePrice) : num(s.current_price_won);
+    if (p > 0 && priceMap[s.name] == null){ priceMap[s.name] = p; priceEst[s.name] = !s._live; }
+  });
+  var rows = [];
+  (state.data.trades || []).forEach(function(t){
+    if (t.side !== 'sell') return;
+    var sellPx = num(t.price), qty = num(t.qty), cur = priceMap[t.name];
+    var r = { id:t.id, date:t.date, name:t.name, qty:qty, sellPx:sellPx, reasons:(t.reasons || []).slice(),
+      cur:(cur > 0 ? cur : null), est:!!priceEst[t.name], diff:0, pct:0, good:null, amt:0 };
+    if (r.cur != null && sellPx > 0){
+      r.diff = (r.cur - sellPx) * qty;
+      r.pct = (r.cur - sellPx) / sellPx * 100;
+      r.good = r.diff <= 0; r.amt = Math.abs(r.diff);
+    }
+    rows.push(r);
+  });
+  rows.sort(function(a, b){ return a.date < b.date ? 1 : -1; });
+  var judged = rows.filter(function(r){ return r.cur != null; });
+  var good = judged.filter(function(r){ return r.good; });
+  var bad = judged.filter(function(r){ return !r.good; });
+  var defended = good.reduce(function(a, r){ return a + r.amt; }, 0);
+  var missed = bad.reduce(function(a, r){ return a + r.amt; }, 0);
+  return { rows:rows, judged:judged, good:good, bad:bad, defended:defended, missed:missed, net:defended - missed, total:rows.length };
+}
+
 function renderRecords(v){
   var root = $('#recordsRoot');
   var ext = v.extraStats;
   var trades = (state.data.trades || []).slice().sort(function(a, b){ var da = String(a.date || ''), db = String(b.date || ''); return da < db ? 1 : da > db ? -1 : 0; });
   var divs = (state.data.dividends || []).slice().sort(function(a, b){ var da = num(a.month) + (a.payDate || ''), db = num(b.month) + (b.payDate || ''); return da < db ? 1 : -1; });
 
-  var recRows = trades.slice(0, 40).map(function(t){
+  var stats = computeRecordStats();
+  var rev = computeSellReview(v);
+  var revById = {}; rev.rows.forEach(function(r){ revById[r.id] = r; });
+
+  /* 최근 시트 매매기록 카드 — 산/판 이유 · 확신도 · 규율점수 · 매도 복기 배지 */
+  var recRows = trades.map(function(t){
     var sideTxt = t.side === 'init' ? '초기보유' : (t.side === 'sell' ? '매도' : t.side === 'div' ? '배당' : '매수');
-    var chipCls = t.side === 'sell' ? 'chip-sell' : t.side === 'div' ? 'chip-div' : t.side === 'init' ? 'chip-init' : 'chip-buy';
     var amt = num(t.qty) * num(t.price);
-    return '<div class="recrow"><div class="rmain"><div class="rname2"><span class="chip ' + chipCls + '">' + sideTxt + '</span>' + esc(t.name) +
-      ' <span style="font-weight:600;color:var(--ink2);font-size:13px">' + esc(t.date || '') + '</span></div>' +
-      '<div class="rsub2">' + fmtShares(t.qty) + '주 × ' + won(t.price) + (t.memo ? ' · ' + esc(t.memo) : '') + (t.side === 'init' ? ' · 기준선(번들 보유와 합산 안 함)' : '') + '</div></div>' +
-      '<div class="ramt2">' + won(amt) + '</div><button class="del" type="button" data-deltrade="' + esc(t.id) + '" aria-label="삭제">✕</button></div>';
+    var discBadge = t.disciplineScore != null ? '<span class="tag disc' + (t.disciplineScore < 50 ? ' low' : '') + '">규율 ' + t.disciplineScore + '점</span>' : '';
+    var tags = (t.reasons || []).length
+      ? '<div class="tc-tags">' + (t.reasons || []).map(function(r){ return '<span class="tag' + (isRiskTag(r) ? ' risk' : '') + '">' + esc(r) + '</span>'; }).join('') + '</div>'
+      : '';
+    var sellBadge = '';
+    if (t.side === 'sell'){
+      var rr = revById[t.id];
+      if (rr && rr.cur != null){
+        sellBadge = rr.good
+          ? '<div class="vbadge good">잘 팔다! +' + fmt(rr.amt) + '원 손실 방어 (' + pctS(rr.pct, 1) + ') · 현재가 ' + fmt(rr.cur) + '원</div>'
+          : '<div class="vbadge bad">안 팔았으면 +' + fmt(rr.amt) + '원 더 (' + pctS(rr.pct, 1) + ') · 현재가 ' + fmt(rr.cur) + '원</div>';
+      }
+    }
+    var foot = '<div class="tc-foot">' +
+      (t.mood ? '<span class="mood ' + (MOOD_CLASS[t.mood] || '') + '">' + esc(t.mood) + '</span>' : '') +
+      '<span>' + esc(t.horizon || '중기') + '</span>' +
+      (t.confidence ? '<span>확신 ★' + t.confidence + '</span>' : '') +
+      (t.funding === 'loan' ? '<span>담보대출</span>' : '') +
+      (t.rule ? '<span>· 조건: ' + esc(t.rule) + '</span>' : '') +
+      (t.memo ? '<span>· ' + esc(t.memo) + '</span>' : '') +
+      (t.side === 'init' ? '<span>· 기준선(번들 보유와 합산 안 함)</span>' : '') +
+      '</div>';
+    var del = state.admin ? '<button class="adm-del" type="button" data-deltrade="' + esc(t.id) + '" aria-label="삭제">삭제</button>' : '';
+    return '<div class="tcard2"><div class="tc-top"><span class="side ' + t.side + '">' + sideTxt + '</span>' +
+        '<span class="tc-name">' + esc(t.name) + '</span>' + discBadge +
+        '<span class="tc-date">' + esc(t.date || '') + '</span></div>' +
+      '<div class="tc-mid"><span class="tc-amt">' + won(amt) + '</span>' +
+        '<span class="tc-qty">' + fmtShares(t.qty) + '주 × ' + won(t.price) + '</span></div>' +
+      tags + sellBadge + foot +
+      (del ? '<div style="display:flex;justify-content:flex-end;margin-top:8px">' + del + '</div>' : '') +
+      '</div>';
   }).join('');
-  var divRows = divs.slice(0, 30).map(function(x){
+  var divRows = divs.map(function(x){
     var conf = x.confirmedPer != null && x.confirmedPer !== '';
     var per = conf ? x.confirmedPer : x.expectedPer;
+    var del = state.admin ? '<button class="adm-del" type="button" data-deldiv="' + esc(x.id) + '" aria-label="삭제">삭제</button>' : '';
     return '<div class="recrow"><div class="rmain"><div class="rname2"><span class="chip ' + (conf ? 'chip-div' : 'chip-tr') + '">' + (conf ? '배당 확정' : '배당 예상') + '</span>' + esc(x.name) +
       ' <span style="font-weight:600;color:var(--ink2);font-size:13px">' + num(x.month) + '월' + (/^auto-/.test(String(x.id)) ? ' · 자동' : '') + '</span></div>' +
       '<div class="rsub2">주당 ' + won(per) + ' × ' + fmtShares(x.qty) + '주' + (x.payDate ? ' · 지급 ' + esc(x.payDate) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
-      '<div class="ramt2 green">' + won(num(per) * num(x.qty)) + '</div><button class="del" type="button" data-deldiv="' + esc(x.id) + '" aria-label="삭제">✕</button></div>';
+      '<div class="ramt2 green">' + won(num(per) * num(x.qty)) + '</div>' + del + '</div>';
   }).join('');
+
+  /* ---- 매도 복기 요약 ---- */
+  var srHTML;
+  if (!rev.total){
+    srHTML = '<div class="calc-note">아직 매도 기록이 없어요. 매도를 기록하면 「안 팔고 그대로 뒀다면?」을 현재가로 채점합니다.</div>';
+  } else {
+    var maxV = Math.max(rev.defended, rev.missed, 1);
+    srHTML = '<div class="rev-hero ' + (rev.net >= 0 ? 'up' : 'down') + '">' + signedWon(rev.net) + '</div>' +
+      '<div class="rev-sub">잘 판 매도 <b>' + rev.good.length + '건</b> (손실 방어 +' + fmt(rev.defended) + '원) vs 아쉬운 매도 <b>' + rev.bad.length + '건</b> (기회비용 −' + fmt(rev.missed) + '원)' +
+        (rev.total > rev.judged.length ? ' · 현재가를 아는 ' + rev.judged.length + '건 기준' : '') + '</div>' +
+      '<div class="gline"><span class="gl">손실방어</span><div class="wtrack" style="height:10px"><i style="width:' + Math.round(rev.defended / maxV * 100) + '%"></i></div></div>' +
+      '<div class="gline"><span class="gl">기회비용</span><div class="wtrack" style="height:10px"><i style="width:' + Math.round(rev.missed / maxV * 100) + '%;background:#E0A526"></i></div></div>';
+  }
+
+  /* ---- 산 이유별 성적표 (FIFO 실현 수익률 · 승률) ---- */
+  var tKeys = Object.keys(stats.tagStat).sort(function(a, b){ return stats.tagStat[b].n - stats.tagStat[a].n; });
+  var tScale = 10;
+  tKeys.forEach(function(k){ var st = stats.tagStat[k]; if (st.cost) tScale = Math.max(tScale, Math.abs(st.pnl / st.cost * 100)); });
+  var buyTagHTML = tKeys.length ? tKeys.slice(0, 8).map(function(k){
+    var st = stats.tagStat[k], ret = st.cost ? (st.pnl / st.cost * 100) : 0, win = st.n ? (st.wins / st.n * 100) : 0;
+    var half = Math.min(Math.abs(ret) / tScale, 1) * 50;
+    return '<div class="srow"><div class="srow-top"><span class="tag' + (isRiskTag(k) ? ' risk' : '') + '">' + esc(k) + '</span><span class="srow-meta">' + st.n + '건</span><span class="srow-rate ' + (ret >= 0 ? 'up' : 'down') + '">' + pctS(ret, 1) + '<small>승률 ' + win.toFixed(0) + '%</small></span></div>' +
+      '<div class="gline"><span class="gl">수익률</span><div class="gtrack"><span class="gmid"></span><i class="' + (ret >= 0 ? 'up' : 'down') + '" style="width:' + half.toFixed(1) + '%"></i></div></div>' +
+      '<div class="gline"><span class="gl">승률</span><div class="wtrack"><i style="width:' + win.toFixed(0) + '%"></i></div></div></div>';
+  }).join('') : '<div class="calc-note">매수를 기록할 때 「산 이유」를 남기고 매도로 실현되면 이유별 수익률·승률이 여기에 쌓입니다.</div>';
+
+  /* ---- 판 이유별 성적표 (손실 방어 − 기회비용) ---- */
+  var sBy = {};
+  rev.judged.forEach(function(r){
+    ((r.reasons && r.reasons.length) ? r.reasons : ['(이유 없음)']).forEach(function(tag){
+      if (!sBy[tag]) sBy[tag] = { n:0, good:0, net:0 };
+      sBy[tag].n++; if (r.good){ sBy[tag].good++; sBy[tag].net += r.amt; } else sBy[tag].net -= r.amt;
+    });
+  });
+  var sKeys = Object.keys(sBy), sScale = 1;
+  sKeys.forEach(function(k){ sScale = Math.max(sScale, Math.abs(sBy[k].net)); });
+  var sellTagHTML = sKeys.length ? sKeys.map(function(k){
+    var x = sBy[k], half = Math.min(Math.abs(x.net) / sScale, 1) * 50;
+    return '<div class="srow"><div class="srow-top"><span class="tag">' + esc(k) + '</span><span class="srow-meta">' + x.n + '건 (성공 ' + x.good + ')</span><span class="srow-rate" style="color:' + (x.net >= 0 ? 'var(--green-deep)' : 'var(--amber)') + '">' + signedWon(x.net) + '</span></div>' +
+      '<div class="gline"><span class="gl">결과</span><div class="gtrack"><span class="gmid"></span><i class="' + (x.net >= 0 ? 'up' : 'down') + '" style="width:' + half.toFixed(1) + '%;background:' + (x.net >= 0 ? 'var(--green)' : 'var(--amber)') + '"></i></div></div></div>';
+  }).join('') : '<div class="calc-note">매도 이유를 남기면 어떤 이유로 판 매도가 잘했는지 채점합니다.</div>';
+
+  /* ---- 매매 규율 자가점검 요약 (v3.2 진단 카드 복원) ---- */
+  var acts = (state.data.trades || []).filter(function(t){ return t.side === 'buy' || t.side === 'sell'; });
+  var checkedActs = acts.filter(function(t){ return Array.isArray(t.checks) && t.checks.length === 4; });
+  var avgScore = checkedActs.length ? Math.round(checkedActs.reduce(function(a, t){ return a + (t.disciplineScore != null ? t.disciplineScore : 0); }, 0) / checkedActs.length) : 0;
+  var R = 46, C = 2 * Math.PI * R, dash = (avgScore / 100) * C;
+  var sCol = avgScore >= 75 ? 'var(--green)' : (avgScore >= 50 ? '#E0A526' : 'var(--red)');
+  var itemLabels = ['사전 계획 준수', '분할·비중 준수', '매도·손절 기준 명시', '추격·공포 감정 배제'];
+  var itemBars = itemLabels.map(function(lbl, idx){
+    var pc2 = checkedActs.length ? Math.round(checkedActs.filter(function(t){ return t.checks[idx]; }).length / checkedActs.length * 100) : 0;
+    return '<div class="sb-row"><div class="sb-top"><span>' + lbl + '</span><span class="num">' + pc2 + '%</span></div><div class="sb-track"><i style="width:' + pc2 + '%;background:' + (pc2 >= 70 ? 'var(--blue)' : '#E0A526') + '"></i></div></div>';
+  }).join('');
+  var discHTML = checkedActs.length
+    ? '<div class="dg-box"><div class="dg-gauge"><svg viewBox="0 0 116 116">' +
+        '<circle cx="58" cy="58" r="' + R + '" fill="none" stroke="var(--sub-line)" stroke-width="12"/>' +
+        '<circle cx="58" cy="58" r="' + R + '" fill="none" stroke="' + sCol + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + dash.toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 58 58)"/>' +
+      '</svg><div class="dg-center"><span class="dg-num" style="color:' + sCol + '">' + avgScore + '</span><span class="dg-lbl">규율 점수</span></div></div>' +
+      '<div class="dg-bars">' + itemBars + '</div></div>'
+    : '<div class="calc-note">매매를 입력할 때 4문항 「규율 자가점검」을 체크하면 평균 규율 점수와 문항별 체크율이 여기에 쌓입니다.</div>';
+  var pStat = { n:0, wins:0, pnl:0, cost:0 }, fStat = { n:0, wins:0, pnl:0, cost:0 };
+  var fomoCount = acts.filter(function(t){ return (t.reasons || []).some(isRiskTag); }).length;
+  Object.keys(stats.tagStat).forEach(function(tag){
+    var st = stats.tagStat[tag], dst = isRiskTag(tag) ? fStat : pStat;
+    dst.n += st.n; dst.wins += st.wins; dst.pnl += st.pnl; dst.cost += st.cost;
+  });
+  var fomoHTML = (pStat.n || fStat.n)
+    ? '<div class="cmp-grid">' +
+        '<div class="cmp-card good"><div class="cmp-title"><span>원칙 매매</span><span class="badge">승률 ' + (pStat.n ? Math.round(pStat.wins / pStat.n * 100) : 0) + '%</span></div><div class="cmp-big ' + cls(pStat.pnl) + '">' + signedWon(pStat.pnl) + '</div><div class="cmp-sub">실현 ' + pStat.n + '건 · 평균 ' + pctS(pStat.cost ? pStat.pnl / pStat.cost * 100 : 0, 1) + '</div></div>' +
+        '<div class="cmp-card bad"><div class="cmp-title"><span>뇌동·감정 매매</span><span class="badge">기록 ' + fomoCount + '건</span></div><div class="cmp-big ' + cls(fStat.pnl) + '">' + signedWon(fStat.pnl) + '</div><div class="cmp-sub">실현 ' + fStat.n + '건 · 승률 ' + (fStat.n ? Math.round(fStat.wins / fStat.n * 100) : 0) + '% · 평균 ' + pctS(fStat.cost ? fStat.pnl / fStat.cost * 100 : 0, 1) + '</div></div>' +
+      '</div>'
+    : '';
 
   /* 타임라인 */
   var stocks = v.stocks;
   if (!stocks.some(function(s){ return s.code === state.tlCode; })) state.tlCode = stocks[0] ? stocks[0].code : null;
   var s = stocks.filter(function(x){ return x.code === state.tlCode; })[0] || stocks[0];
   var mergeLine = ext.mergeOn
-    ? (state.mirrorReal ? ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 5년 번들에 합산 중') : '데모 기록을 익명 데모 번들에 합산 중')
+    ? (state.mirrorReal ? ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 5년 번들에 합산 중') : (state.demo ? '데모 기록을 익명 데모 번들에 합산 중' : ('시트에서 기록한 매매 ' + ext.tradeCount + '건 · 확정 배당 ' + ext.divCount + '건을 합산 중 (5년 번들을 불러오면 성적표가 내 기록으로 바뀝니다)')))
     : '5년 데이터 번들(.json)을 불러오면 시트에 기록한 매매·배당이 자동으로 합산됩니다';
 
   var tlHTML = '';
@@ -1621,43 +1943,70 @@ function renderRecords(v){
       '<div class="card-note">도미노 표시 거래일은 결제일 기준. 대체입출고는 계좌 간 이체·액면분할 등 실제 매매가 아닌 변동이에요.</div>';
   }
 
+  var syncLabel = !state.url ? '이 기기에만 저장'
+    : (!PULL_OK ? '시트 연결 확인 중'
+      : ('🟢 시트 동기화' + (state.syncAt ? ' · ' + fmtDateTime(state.syncAt) : '')));
+  var adminBar = state.admin
+    ? '<div class="admin-bar" id="adminBar"><span>🔓 관리자 모드 ON — 기록 카드에 작은 [삭제] 버튼이 보입니다. 삭제는 확인창 2번을 거칩니다.</span><button class="btn sm" id="btnAdminLock" type="button">🔒 잠금</button></div>'
+    : '';
+
   root.innerHTML =
     '<div class="pagehead"><div><h1>매매·배당 기록</h1><p>' + esc(mergeLine) + '</p></div>' +
-      '<div class="btn-row"><button class="btn ghost sm" id="btnDivAuto" type="button">배당공시 자동조회</button><button class="btn sm" id="btnAddDiv" type="button">＋ 배당 입력</button><button class="btn primary sm" id="btnAddTrade" type="button">＋ 새 매매 입력</button></div></div>' +
-
-    '<section class="card">' +
-      '<div class="section-head"><div class="card-title">내 기록 (시트)</div><span class="badge">매매 ' + trades.length + ' · 배당 ' + divs.length + '</span></div>' +
-      (recRows || divRows
-        ? ('<div class="reclist">' + recRows + divRows + '</div>' + ((trades.length > 40 || divs.length > 30) ? '<div class="card-note">최근 기록만 표시합니다.</div>' : ''))
+      '<div class="btn-row">' +
+        '<button class="btn ghost sm" id="btnAdminToggle" type="button">' + (state.admin ? '🔓 관리자 모드 ON' : '🔐 관리자 모드') + '</button>' +
+        '<button class="btn ghost sm" id="btnDivAuto" type="button">배당공시 자동조회</button><button class="btn sm" id="btnAddDiv" type="button">＋ 배당 입력</button><button class="btn primary sm" id="btnAddTrade" type="button">＋ 새 매매 입력</button></div></div>' +
+    adminBar +
+    '<section class="card" id="recordListCard">' +
+      '<div class="section-head"><div class="card-title">내 기록 (시트)</div><span class="badge badge-adj" id="syncBadge">' + esc(syncLabel) + ' · 매매 ' + trades.length + ' · 배당 ' + divs.length + '</span></div>' +
+      ((recRows || divRows)
+        ? ('<div class="reclist">' + recRows + divRows + '</div>')
         : '<div class="empty">아직 기록이 없어요. [+ 새 매매 입력]으로 시작해 보세요.</div>') +
     '</section>' +
-
+    '<section class="card" id="sellReviewCard">' +
+      '<div class="section-head"><div class="card-title">매도 복기 요약</div><span class="badge">현재가와 비교</span></div>' + srHTML +
+    '</section>' +
+    '<section class="card" id="buyTagCard">' +
+      '<div class="section-head"><div class="card-title">산 이유별 성적표</div><span class="badge">수익률 · 승률</span></div>' + buyTagHTML +
+    '</section>' +
+    '<section class="card" id="sellTagCard">' +
+      '<div class="section-head"><div class="card-title">판 이유별 성적표</div><span class="badge">손실 방어 − 기회비용</span></div>' + sellTagHTML +
+    '</section>' +
+    '<section class="card" id="discCard">' +
+      '<div class="section-head"><div class="card-title">매매 규율 자가점검</div><span class="badge">' + (checkedActs.length ? checkedActs.length + '건 점검' : '4문항 → 규율점수') + '</span></div>' + discHTML + fomoHTML +
+    '</section>' +
     '<section class="card" id="timelineCard">' + (tlHTML || '<div class="empty">타임라인을 표시할 종목이 없어요</div>') + '</section>';
 
   /* events */
   var at = $('#btnAddTrade'); if (at) at.onclick = openTradeSheet;
   var ad = $('#btnAddDiv'); if (ad) ad.onclick = openDivSheet;
   var da = $('#btnDivAuto'); if (da) da.onclick = function(){ doDivAuto(da); };
+  var adm = $('#btnAdminToggle'); if (adm) adm.onclick = function(){ state.admin = !state.admin; renderRecords(curView()); toast(state.admin ? '🔓 관리자 모드 ON — 삭제 버튼이 나타났습니다.' : '🔒 관리자 모드 OFF — 삭제 잠금'); };
+  var alock = $('#btnAdminLock'); if (alock) alock.onclick = function(){ state.admin = false; renderRecords(curView()); toast('🔒 관리자 모드 OFF — 삭제 잠금'); };
   var sel = $('#tlSelect');
   if (sel) sel.onchange = function(){ state.tlCode = sel.value; state.tlLimit = 40; renderRecords(v); };
   var more = $('#tlMore');
   if (more) more.onclick = function(){ state.tlLimit += 60; renderRecords(v); };
-  $$('#recordsRoot [data-deltrade]').forEach(function(b){
-    b.onclick = function(){
-      var id = b.getAttribute('data-deltrade');
-      if (!window.confirm('이 기록을 삭제할까요?' + (state.url && !state.demo ? '\n\n연결된 시트에서도 지워집니다.' : ''))) return;
-      state.data.trades = state.data.trades.filter(function(x){ return x.id !== id; });
-      persist(); renderActive(); toast('기록을 삭제했습니다.');
-    };
-  });
-  $$('#recordsRoot [data-deldiv]').forEach(function(b){
-    b.onclick = function(){
-      var id = b.getAttribute('data-deldiv');
-      if (!window.confirm('이 배당 기록을 삭제할까요?' + (state.url && !state.demo ? '\n\n연결된 시트에서도 지워집니다.' : ''))) return;
-      state.data.dividends = state.data.dividends.filter(function(x){ return x.id !== id; });
-      persist(); renderActive(); toast('배당 기록을 삭제했습니다.');
-    };
-  });
+  /* 삭제는 관리자 모드 ON일 때만 · confirm() 2단계 */
+  if (state.admin){
+    $$('#recordsRoot [data-deltrade]').forEach(function(b){
+      b.onclick = function(){
+        var id = b.getAttribute('data-deltrade');
+        if (!window.confirm('이 매매 기록을 삭제할까요?' + (state.url && !state.demo ? '\n\n연결된 시트에서도 지워집니다.' : ''))) return;
+        if (!window.confirm('정말 삭제합니다. 되돌릴 수 없어요. 계속할까요?')) return;
+        state.data.trades = state.data.trades.filter(function(x){ return x.id !== id; });
+        persist(); renderActive(); toast('기록을 삭제했습니다.');
+      };
+    });
+    $$('#recordsRoot [data-deldiv]').forEach(function(b){
+      b.onclick = function(){
+        var id = b.getAttribute('data-deldiv');
+        if (!window.confirm('이 배당 기록을 삭제할까요?' + (state.url && !state.demo ? '\n\n연결된 시트에서도 지워집니다.' : ''))) return;
+        if (!window.confirm('정말 삭제합니다. 되돌릴 수 없어요. 계속할까요?')) return;
+        state.data.dividends = state.data.dividends.filter(function(x){ return x.id !== id; });
+        persist(); renderActive(); toast('배당 기록을 삭제했습니다.');
+      };
+    });
+  }
 }
 
 function openTradeSheet(){
@@ -1665,7 +2014,9 @@ function openTradeSheet(){
   var names = [];
   v.stocks.forEach(function(s){ if (names.indexOf(s.name) < 0) names.push(s.name); });
   (state.data.trades || []).forEach(function(t){ if (t && t.name && names.indexOf(t.name) < 0) names.push(t.name); });
+
   var html =
+    '<div id="liveCoach" class="coach-box hidden"></div>' +
     '<div class="field"><label>구분</label><div class="seg" id="segSide"><button type="button" data-side="buy" class="on">매수</button><button type="button" data-side="sell">매도</button></div></div>' +
     '<div class="grid2"><div class="field"><label>날짜</label><input class="inp" id="fDate" type="date" value="' + todayISO() + '"></div>' +
     '<div class="field"><label>종목명</label><input class="inp" id="fName" list="nameList" placeholder="종목명" autocomplete="off"><datalist id="nameList">' +
@@ -1673,21 +2024,157 @@ function openTradeSheet(){
     '<div class="grid2"><div class="field"><label>수량(주)</label><input class="inp num" id="fQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>' +
     '<div class="field"><label>단가(원)</label><input class="inp num" id="fPrice" type="number" inputmode="numeric" min="0" step="any" placeholder="0"></div></div>' +
     '<div class="amountline"><span>거래 금액</span><b id="amtPreview">0원</b></div>' +
-    '<div class="field"><label>이유 / 메모</label><textarea class="inp" id="fMemo" placeholder="왜 샀나요? 왜 팔았나요? (한 줄이면 충분해요)"></textarea></div>' +
+    '<div class="field" id="fundField"><label>재원</label><div class="seg" id="segFund"><button type="button" data-fund="cash" class="on">현금</button><button type="button" data-fund="loan">담보대출</button></div></div>' +
+    '<div class="field"><label id="reasonLabel">산 이유 (10가지 · 복수 선택)</label><div class="pickchips" id="pickReasons"></div>' +
+      '<div style="display:flex;gap:6px;margin-top:8px"><input class="inp" id="newReason" placeholder="+ 직접 태그 입력" style="height:40px;font-size:14px"><button type="button" class="btn sm" id="btnAddReason">추가</button></div></div>' +
+    '<div class="grid2"><div class="field"><label>당시 시장 분위기</label><div class="seg" id="segMood">' +
+      MOODS.map(function(m){ return '<button type="button" data-mood="' + m + '" class="' + (m === '보통' ? 'on' : '') + '">' + m + '</button>'; }).join('') + '</div></div>' +
+    '<div class="field"><label>목표 기간</label><div class="seg" id="segHor">' +
+      HORIZONS.map(function(h){ return '<button type="button" data-hor="' + h + '" class="' + (h === '중기' ? 'on' : '') + '">' + h + '</button>'; }).join('') + '</div></div></div>' +
+    '<div class="field"><label>확신도 (1~5점 · 선택)</label><div class="stars" id="pickConf">' +
+      [1, 2, 3, 4, 5].map(function(n){ return '<button type="button" data-conf="' + n + '" class="' + (n <= 3 ? 'on' : '') + '" aria-label="확신도 ' + n + '">★</button>'; }).join('') +
+    '</div></div>' +
+    '<div class="field" id="chkField"><label>매매 규율 자가점검 (4문항 → 0~100점 자동)</label><div class="chklist">' +
+      CHECKLIST_Q.map(function(q, i){ return '<label class="chkitem"><input type="checkbox" class="fChk" data-idx="' + i + '"><span>' + q + '</span></label>'; }).join('') +
+    '</div><div class="disc-preview none" id="discPreview">체크한 문항이 없어요 — 이번 기록은 규율 점수를 저장하지 않습니다(선택).</div></div>' +
+    '<div class="field"><label>매도 조건 (한 줄 · 선택)</label><input class="inp" id="fRule" placeholder="예: +15% 도달 또는 배당 삭감 시"></div>' +
+    '<div class="field"><label>메모 (선택)</label><textarea class="inp" id="fMemo" placeholder="왜 샀나요? 왜 팔았나요? (한 줄이면 충분해요)"></textarea></div>' +
     '<div class="formmsg" id="formMsg"></div>' +
-    '<div class="sheet-actions"><button class="btn primary" id="btnSaveTrade" type="button">기록하기</button></div>';
+    '<div class="sheet-actions"><button class="btn ghost sm hidden" id="btnSkipCool" type="button">건너뛰기</button><button class="btn primary" id="btnSaveTrade" type="button">기록하기</button></div>';
   openSheet('새 매매 입력', html);
-  var side = 'buy';
-  $$('#segSide button').forEach(function(b){ b.onclick = function(){ side = b.getAttribute('data-side'); $$('#segSide button').forEach(function(x){ x.classList.toggle('on', x === b); }); }; });
+
+  var side = 'buy', funding = 'cash', mood = '보통', horizon = '중기', confidence = 3;
+  var reasons = [];
+  var checks = [false, false, false, false];
+  var coolIv = null;
+
+  function stopCooldown(){
+    if (coolIv){ clearInterval(coolIv); coolIv = null; }
+    var btn = $('#btnSaveTrade');
+    if (btn){ btn.disabled = false; btn.textContent = '기록하기'; }
+  }
+  function armCooldown(){
+    var btn = $('#btnSaveTrade'), skip = $('#btnSkipCool');
+    if (!btn || coolIv || btn.getAttribute('data-cooled') === '1') return;
+    var left = 3; btn.disabled = true; btn.textContent = '3초 심호흡 (' + left + '초)';
+    if (skip){ skip.classList.remove('hidden'); skip.onclick = function(){ stopCooldown(); btn.setAttribute('data-cooled', '1'); }; }
+    coolIv = setInterval(function(){
+      left--;
+      if (left <= 0){ stopCooldown(); btn.setAttribute('data-cooled', '1'); }
+      else btn.textContent = '3초 심호흡 (' + left + '초)';
+    }, 1000);
+  }
+
+  function updateCoach(){
+    var box = $('#liveCoach'), nm = $('#fName').value.trim();
+    var hasRisk = reasons.some(isRiskTag);
+    var isHotBuy = side === 'buy' && mood === '과열';
+    var isFearSell = side === 'sell' && mood === '공포';
+    var danger = hasRisk || isHotBuy || isFearSell;
+    var parts = [];
+    if (hasRisk){
+      parts.push('<div class="coach-stat"><b>⚠️ 뇌동 위험 태그:</b> 「' + esc(reasons.filter(isRiskTag).join(' · ')) + '」 — 뇌동매매 위험이 큰 이유입니다. 잠깐 멈추고 다시 확인해 보세요.</div>');
+    }
+    var stats = computeRecordStats();
+    reasons.forEach(function(r){
+      var st = stats.tagStat[r];
+      if (st && st.n > 0 && (isRiskTag(r) || st.pnl < 0)){
+        parts.push('<div class="coach-stat"><b>과거 동일 패턴:</b> 「' + esc(r) + '」 매매 ' + st.n + '건의 승률은 <b>' + Math.round(st.wins / st.n * 100) + '%</b>, 누적 손익 <b>' + signedWon(st.pnl) + '</b>입니다.</div>');
+      }
+    });
+    if (side === 'sell' && nm){
+      var buys = sortTrades(state.data.trades || []).filter(function(x){ return x.name === nm && x.side === 'buy'; });
+      if (buys.length){
+        var fb = buys[0], lb = buys[buys.length - 1];
+        parts.push('<div class="coach-stat"><b>최초 매수 근거 (' + esc(fb.date) + '):</b> ' + esc((fb.reasons || []).join(', ') || '미기재') + (fb.rule ? ' · 조건 「' + esc(fb.rule) + '」' : '') + (fb.memo ? ' · ' + esc(fb.memo) : '') +
+          (lb !== fb ? '<br><b>최근 매수 (' + esc(lb.date) + '):</b> ' + esc((lb.reasons || []).join(', ') || '미기재') : '') + '</div>');
+        if (reasons.length) parts.push('<div class="coach-stat"><b>매수 때 이유 → 지금 판 이유:</b> ' + esc((fb.reasons || []).join(', ') || '미기재') + ' → ' + esc(reasons.join(', ')) + '</div>');
+      }
+    }
+    if (!parts.length){ box.className = 'coach-box hidden'; box.innerHTML = ''; }
+    else {
+      box.className = 'coach-box ' + (hasRisk ? 'danger' : (danger ? 'warn' : ''));
+      box.innerHTML = '<div class="coach-head">' + (danger ? '⚠️ 뇌동 브레이크 — 잠깐 확인해 보세요' : '📌 이 매매, 과거 기록과 비교') + '</div>' + parts.join('');
+    }
+    var btn = $('#btnSaveTrade');
+    if (danger){
+      armCooldown();
+    } else if (coolIv){
+      stopCooldown();
+    } else if (btn && btn.getAttribute('data-cooled') !== '1'){
+      btn.disabled = false; btn.textContent = '기록하기';
+    }
+  }
+
+  function renderReasons(){
+    var preset = side === 'sell' ? SELL_REASONS : BUY_REASONS;
+    var custom = (state.data.customReasons && state.data.customReasons[side]) || [];
+    var list = preset.concat(custom.filter(function(x){ return preset.indexOf(x) < 0; }));
+    reasons.forEach(function(r){ if (list.indexOf(r) < 0) list.push(r); });
+    $('#reasonLabel').textContent = (side === 'sell' ? '판 이유 (7가지 · 복수 선택)' : '산 이유 (10가지 · 복수 선택)') + (side === 'sell' ? ' — 매수 때 근거와 비교해 보세요' : ' — 뇌동매매를 막는 첫 질문');
+    $('#pickReasons').innerHTML = list.map(function(r){
+      return '<button type="button" data-r="' + esc(r) + '" class="' + (reasons.indexOf(r) >= 0 ? 'on' : '') + (isRiskTag(r) ? ' risk-chip' : '') + '">' + esc(r) + '</button>';
+    }).join('');
+    $$('#pickReasons button').forEach(function(b){
+      b.onclick = function(){
+        var r = b.getAttribute('data-r'), i = reasons.indexOf(r);
+        if (i >= 0) reasons.splice(i, 1); else reasons.push(r);
+        b.classList.toggle('on', i < 0);
+        updateCoach();
+      };
+    });
+  }
+  function updateDisc(){
+    var el = $('#discPreview'), n = checks.filter(Boolean).length;
+    if (!n){ el.className = 'disc-preview none'; el.textContent = '체크한 문항이 없어요 — 이번 기록은 규율 점수를 저장하지 않습니다(선택).'; return; }
+    var sc = Math.round(n / 4 * 100);
+    el.className = 'disc-preview' + (sc < 50 ? ' low' : '');
+    el.textContent = '규율 점수 ' + sc + '점 (' + n + '/4 문항) — 저장됩니다';
+  }
+  function syncSide(){
+    $('#fundField').style.display = side === 'buy' ? '' : 'none';
+    $('#segSide').className = 'seg ' + side;
+    renderReasons();
+    updateCoach();
+  }
   function preview(){ $('#amtPreview').textContent = won(num($('#fQty').value) * num($('#fPrice').value)); }
+
+  $$('#segSide button').forEach(function(b){ b.onclick = function(){ side = b.getAttribute('data-side'); $$('#segSide button').forEach(function(x){ x.classList.toggle('on', x === b); }); syncSide(); }; });
+  $$('#segFund button').forEach(function(b){ b.onclick = function(){ funding = b.getAttribute('data-fund'); $$('#segFund button').forEach(function(x){ x.classList.toggle('on', x === b); }); }; });
+  $$('#segMood button').forEach(function(b){ b.onclick = function(){ mood = b.getAttribute('data-mood'); $$('#segMood button').forEach(function(x){ x.classList.toggle('on', x === b); }); updateCoach(); }; });
+  $$('#segHor button').forEach(function(b){ b.onclick = function(){ horizon = b.getAttribute('data-hor'); $$('#segHor button').forEach(function(x){ x.classList.toggle('on', x === b); }); }; });
+  $$('#pickConf button').forEach(function(b){ b.onclick = function(){ confidence = num(b.getAttribute('data-conf')); $$('#pickConf button').forEach(function(x){ x.classList.toggle('on', num(x.getAttribute('data-conf')) <= confidence); }); }; });
+  $$('.fChk').forEach(function(c){ c.onchange = function(){ checks[num(c.getAttribute('data-idx'))] = c.checked; updateDisc(); }; });
   $('#fQty').oninput = preview; $('#fPrice').oninput = preview;
+  $('#fName').oninput = function(){ updateCoach(); };
+
+  $('#btnAddReason').onclick = function(){
+    var val = $('#newReason').value.trim().slice(0, 20); if (!val) return;
+    if (!state.data.customReasons[side]) state.data.customReasons[side] = [];
+    if (state.data.customReasons[side].indexOf(val) < 0) state.data.customReasons[side].push(val);
+    if (reasons.indexOf(val) < 0) reasons.push(val);
+    $('#newReason').value = '';
+    store(); renderReasons(); updateCoach();
+  };
+
+  syncSide();
+  updateDisc();
+
   $('#btnSaveTrade').onclick = function(){
     var name = $('#fName').value.trim(), qty = num($('#fQty').value), price = num($('#fPrice').value), dt = $('#fDate').value || todayISO();
     var msg = $('#formMsg');
     if (!name){ msg.textContent = '종목명을 입력해 주세요.'; return; }
     if (!(qty > 0) || !(price > 0)){ msg.textContent = '수량과 단가를 0보다 크게 입력해 주세요.'; return; }
-    var rec = { id:uid(), date:dt, name:name, side:side, qty:qty, price:price, prin:false, funding:'cash', reasons:[], mood:'보통', horizon:'중기', rule:'', memo:$('#fMemo').value.trim() };
+    var anyChk = checks.some(Boolean);
+    var rec = { id:uid(), date:dt, name:name, side:side, qty:qty, price:price, prin:false,
+      funding: side === 'buy' ? funding : 'cash',
+      reasons: reasons.slice(), mood:mood, horizon:horizon,
+      rule:$('#fRule').value.trim(), memo:$('#fMemo').value.trim(),
+      confidence: clamp(num(confidence) || 3, 1, 5),
+      checks: anyChk ? checks.slice() : null,
+      disciplineScore: anyChk ? Math.round(checks.filter(Boolean).length / 4 * 100) : null };
     state.data.trades.push(rec);
+    if (side === 'buy' && state.data.prices[name] == null) state.data.prices[name] = price;
     persist();
     closeSheet();
     renderActive();
@@ -2067,6 +2554,7 @@ function pushSave(){
     .then(function(res){
       if (res && res.ok === true){
         noteServerVersion(res);
+        state.syncAt = new Date().toISOString();
         var n = applyPriceResult(res), d = applyDividendResult(res);
         if (n || d){ store(); renderActive(); }
       }
@@ -2095,6 +2583,7 @@ function autoRefreshPrices(){
   priceRefreshBusy = true;
   return jsonp('prices', '', 25000).then(function(res){
     priceRefreshBusy = false;
+    state.syncAt = new Date().toISOString();
     var n = applyPriceResult(res), d = applyDividendResult(res);
     if (n || d){
       store(); renderActive();
@@ -2173,6 +2662,7 @@ function syncLoad(force){
   return jsonp('load').then(function(res){
     if (!res || res.ok !== true) throw new Error((res && res.error) || '불러오기 실패');
     noteServerVersion(res);
+    state.syncAt = new Date().toISOString();
     var inc = res.data || res;
     var hasData = (inc && ((inc.trades || []).length || (inc.dividends || []).length || (inc.curve || []).length)) || num(inc && inc.settings && inc.settings.principal) > 0;
     PULL_OK = true; REMOTE_NONEMPTY = !isEmptyStockData(inc);
@@ -2271,6 +2761,7 @@ function openSettings(){
     '<div class="field" style="margin-top:14px"><label>구글 시트 연결 (.../exec)</label><div class="urlin"><input class="inp" id="setUrl" value="' + esc(state.url) + '" placeholder="https://script.google.com/macros/s/.../exec"><button class="btn sm" id="btnConn" type="button">연결</button></div></div>' +
     '<div class="setrow"><div><div class="sk">이 페이지 링크 복사 (#s=...)</div><div class="ss">다른 기기에서 바로 연결</div></div><button class="btn sm" id="btnCopyUrl" type="button">복사</button></div>' +
     '<div class="setrow"><div><div class="sk">시세·배당 불러오기</div><div class="ss">구글 시트(Code.gs)에서 최신 시세·배당 반영</div></div><button class="btn sm" id="btnPull" type="button">불러오기</button></div>' +
+    '<div class="setrow"><div><div class="sk">🔐 관리자 모드 (삭제 잠금 해제)</div><div class="ss">기본은 잠금 — 평소엔 목록에 삭제 버튼이 보이지 않습니다. 켜면 기록 카드에 작은 [삭제] 버튼이 생기고, 누르면 확인창 2번 뒤에 삭제됩니다. 새로고침하면 자동으로 꺼집니다.</div></div><button class="btn sm ' + (state.admin ? 'danger' : '') + '" id="btnAdminSetting" type="button">' + (state.admin ? '🔓 켜짐 · 잠그기' : '🔒 잠금 상태 · 켜기') + '</button></div>' +
     serverSyncRowHTML() +
     backupRowHTML() +
     '<div class="setrow"><div><div class="sk">앱으로 설치</div><div class="ss" id="installHint">' + esc(installHintText()) + '</div></div><button class="btn sm" id="btnInstall" type="button">' + (isStandalone() ? '설치됨' : '설치') + '</button></div>';
@@ -2332,6 +2823,13 @@ function openSettings(){
   };
   $('#btnInstall').onclick = startInstall;
   if ($('#btnRestore')) $('#btnRestore').onclick = restoreBackup;
+  $('#btnAdminSetting').onclick = function(){
+    state.admin = !state.admin;
+    this.textContent = state.admin ? '🔓 켜짐 · 잠그기' : '🔒 잠금 상태 · 켜기';
+    this.className = 'btn sm ' + (state.admin ? 'danger' : '');
+    renderActive();
+    toast(state.admin ? '🔓 관리자 모드 ON — 삭제 버튼이 나타났습니다.' : '🔒 관리자 모드 OFF — 삭제 잠금');
+  };
 }
 
 /* ========================================================== 13. 테마 · 화면 전환 · 이벤트 */

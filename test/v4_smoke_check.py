@@ -1,10 +1,12 @@
-"""주식노트 v4.0 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
+"""주식노트 v4.1 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
 
     python3 test/v4_smoke_check.py            # 로컬
     python3 test/v4_smoke_check.py --live     # 라이브(gh-pages) 포함
 
-확인: 4탭 렌더 · 고수매칭/자가점검 제거 · 성적표 토글 · 원금 vs 자산 추이(기간 칩·툴팁) ·
-      메타인지 브리핑 카드 · 시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v15.
+확인: 4탭 렌더 · 고수매칭 탭 제거 · 네이버/자가점검 UI 복원(산/판 이유 칩·확신도·4문항·규율점수) ·
+      삭제 잠금(평소 삭제 버튼 0개 → 관리자 모드 ON일 때만) · 성적표 토글 ·
+      원금 vs 자산 추이(과거 5년 파란 자산선·기간 칩·툴팁) · 메타인지 브리핑 카드 ·
+      시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v16.
 """
 import asyncio, functools, os, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -40,8 +42,12 @@ async def check(page, base, tag):
     await page.wait_for_timeout(500)
     t1 = await page.inner_text("#scoreRoot")
     ok(f"{tag}: 성적표 렌더", "성적표" in t1 and "실측 보정" in t1)
-    ok(f"{tag}: 고수매칭·자가점검 제거", "고수매칭" not in t1 and "자가점검" not in t1 and "확신도" not in t1)
+    ok(f"{tag}: 고수매칭 탭 제거", "고수매칭" not in t1)
     ok(f"{tag}: 원금 vs 자산 추이", "원금 vs 자산 추이" in t1 and await page.locator("#trSvg").count() == 1)
+    blue = page.locator('#trSvg path[stroke="#3182F6"]')
+    bd = await blue.get_attribute("d") if await blue.count() else ""
+    ok(f"{tag}: 과거 5년 파란 자산선", await blue.count() == 1 and bd.count("L") > 50, (await blue.count(), bd.count("L") if bd else 0))
+    ok(f"{tag}: 파란선 안내 문구", "종목 과거 주가 기반 추정 추이 (시트 기록 시 실측 자동 연결)" in t1)
     for per in ["ytd", "6m", "1y", "5y"]:
         await page.click(f'#trendPeriods button[data-period="{per}"]')
         await page.wait_for_timeout(100)
@@ -60,6 +66,26 @@ async def check(page, base, tag):
     t2 = await page.inner_text("#recordsRoot")
     ok(f"{tag}: 매매·배당 기록 탭", "종목별 타임라인" in t2 and await page.locator("#tlSelect option").count() >= 1)
     ok(f"{tag}: 타임라인 연도 헤더", await page.locator(".tl-year").count() >= 1)
+    ok(f"{tag}: 복기 카드 복원", all(x in t2 for x in ["매도 복기 요약", "산 이유별 성적표", "판 이유별 성적표", "매매 규율 자가점검"]))
+    ok(f"{tag}: 평소 삭제 버튼 0개", await page.locator("#recordsRoot .adm-del").count() == 0 and "✕" not in t2)
+    await page.click("#btnAddTrade")
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: 매매 입력 — 산 이유 10칩", await page.locator("#pickReasons button").count() == 10)
+    ok(f"{tag}: 확신도 별 5개 · 자가점검 4문항", await page.locator("#pickConf button").count() == 5 and await page.locator(".fChk").count() == 4)
+    await page.click('#segSide button[data-side="sell"]')
+    await page.wait_for_timeout(120)
+    ok(f"{tag}: 판 이유 7칩", await page.locator("#pickReasons button").count() == 7)
+    await page.locator(".fChk").nth(0).check(); await page.locator(".fChk").nth(1).check()
+    await page.wait_for_timeout(100)
+    ok(f"{tag}: 규율 점수 자동 산출", "50점" in await page.inner_text("#discPreview"))
+    await page.click("#sheetClose")
+    await page.wait_for_timeout(150)
+    await page.click("#btnAdminToggle")
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: 관리자 모드 ON 시에만 삭제 버튼", await page.locator("#recordsRoot .adm-del").count() >= 1 and "관리자 모드 ON" in await page.inner_text("#recordsRoot"))
+    await page.click("#btnAdminLock")
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: 잠금 시 삭제 버튼 다시 0개", await page.locator("#recordsRoot .adm-del").count() == 0)
     await page.click('#tabbar button[data-view="mirror"]')
     await page.wait_for_timeout(250)
     t3 = await page.inner_text("#mirrorRoot")
@@ -88,7 +114,7 @@ async def main():
         await check(page, LOCAL, "로컬")
         if "--live" in sys.argv:
             sw = await page.evaluate("async () => (await (await fetch('sw.js', {cache:'no-store'})).text()).match(/stock-note-v\\d+/)?.[0]")
-            ok("live: sw 캐시 v15", sw == "stock-note-v15", sw)
+            ok("live: sw 캐시 v16", sw == "stock-note-v16", sw)
             page2 = await ctx.new_page()
             await check(page2, LIVE, "라이브")
         await b.close()
