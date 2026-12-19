@@ -1442,8 +1442,7 @@ function trendCardHTML(v){
     return '<button type="button" data-period="' + c[0] + '" class="' + (state.trendPeriod === c[0] ? 'on' : '') + '">' + c[1] + '</button>';
   }).join('');
   var snapNote = t.hasSeries
-    ? ('<div class="trend-hint">📈 파란선: ' + t.stockCount + '종목 과거 주가 기반 추정 추이' + (t.hasSnap ? ' + 시트 자산추이 실측 ' + t.snapCount + '건 이어 붙임' : ' (시트 기록 시 실측 자동 연결)') + '</div>' +
-       '<div class="card-note" id="trendBlueNote">파란선: ' + t.stockCount + '종목 과거 주가 기반 추정 추이 (시트 기록 시 실측 자동 연결)</div>')
+    ? ('<div class="card-note" id="trendBlueNote">파란선: ' + t.stockCount + '종목 과거 주가 기반 추정 추이 (시트 기록 시 실측 자동 연결)' + (t.hasSnap ? ' · 실측 스냅샷 ' + t.snapCount + '건 반영' : '') + '</div>')
     : (t.snapCount > 0
       ? ('<div class="trend-hint">📈 시트 자산추이 기록 ' + t.snapCount + '개 스냅샷으로 자산선을 그렸습니다 · 마지막 점은 현재 평가금액</div>')
       : ('<div class="trend-hint">📈 시트 자산추이 기록이 쌓이면 매일 파란 자산선이 자동으로 이어집니다 · 지금은 현재 평가금액 점과 원금 계단선만 표시</div>'));
