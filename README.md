@@ -1,4 +1,4 @@
-# 주식노트 (stock-note) v4.2.1
+# 주식노트 (stock-note) v5.0
 
 매매·배당을 기록하고, 5년 투자 기록으로 나의 매매 습관을 비춰 보는 설치형 웹앱(PWA).
 **공개 저장소에는 실제 계좌 금액·종목·거래내역이 전혀 없다.** 기본 상태는 익명 데모 데이터이고,
@@ -7,6 +7,17 @@
 - 라이브: <https://wjoehasa-eng.github.io/stock-note/> (데모 `?demo=1`)
 - 소스: `index.html`(단일 파일: HTML+CSS+JS) · `sw.js` · `manifest.webmanifest` · 아이콘 · `krx-codes.json`
 - 백엔드(비공개 시트에 붙이는 Apps Script): `apps-script/Code.gs` **v1.6.0**
+
+## v5.0 — 벤토 그리드 조종석(Bento Cockpit) 전면 리디자인
+제미나이 v5.0 HTML을 v4.2.1 위에 반영했다(표시 레이어 리디자인, 시트 동기화·이중집계 방지·삭제 잠금·업종 키워드 분류 로직 그대로 유지).
+- **12-Column Bento Grid**: 모든 탭이 반응형 벤토 그리드(`.bento` · `.b-card` · `.col-4/5/6/7/8/12`) 카드로 재구성. 카드 머리 `.b-head`(제목 + 태그), 큰 숫자 `.b-big`, 보조 설명 `.b-sub`, KPI 3행 `.kpi-rows`.
+- **글로벌 손익 기준 스위치**: 상단바 고정 스위치(`#globalScoreMode`: `앱 표시` ↔ `실측 보정`). 한 번 누르면 조종석·메타인지 랩·시뮬레이터 전체 수치 기준이 함께 바뀐다(기존 탭 1 내부 토글 대체).
+- **SVG 시각화 엔진**: 손익 구조 폭포수(`svgWaterfallChart`), 4축 투자 건강도 레이더(`svgRadarChart`), 보유기간×수익률 산점도(`svgScatterChart`, 점 크기=베팅금액, 툴팁), 원금 쏠림 도넛(`svgDonutChart`), 벤치마크·파레토 비교바(`svgVertCompareChart`).
+- **조종석(탭 1)**: 누적 순수익 KPI 카드 + 손익 구조 폭포수 + 원금 vs 자산 추이(기존 5년 파란 자산선 유지) + 연도별 회전액/배당·세금 차트 스위치 + 나무증권 실측 교차검증.
+- **매매·배당(탭 2)**: 2열 워크스페이스(`.split-ws`) — 왼쪽 내 기록·종목별 타임라인, 오른쪽 규율 자가점검·매도 복기·산/판 이유별 성적표.
+- **메타인지 랩(탭 3)**: 3개 집중 렌즈(`.lens-tabs`: `핵심 진단` / `손가락·교체 검증` / `자본·업종·히트맵`). 드릴다운 모달(종목별 Buy&Hold·교체매매·정찰병), `ⓘ 기준` → `분석 기준 안내` 시트, 스팩 토글 유지.
+- **시뮬레이터(탭 4)**: 추가 매수 · 목표가 & 계좌 회복 · 배당 현금흐름 전망을 벤토 카드로 정리(계산 로직 동일).
+- **버전 표기**: `APP_VERSION = '5.0.0'`, `<title>주식노트 v5.0 — 투자 조종석</title>`, 서비스 워커 캐시 `stock-note-v20`.
 
 ## v4.2.1 — 메타인지 거울 무채색 고대비 · 1결론 1시각화 리디자인
 제미나이 v4.2.1 HTML을 v4.2.0 위에 반영했다(탭 3만 변경, 시트 동기화·이중집계 방지·삭제 잠금 로직 동일).
@@ -69,8 +80,8 @@
 ```
 sh work/stock-note/deploy.sh      # main → gh-pages 배포 (gh api pages)
 python3 test/privacy_check.py     # 개인정보 0% 검사 (커밋 전 필수)
-python3 test/v4_smoke_check.py    # v4.2.1 구조·복원·삭제 잠금·파란 자산선·브리핑·심층 4서브탭·m-card 리디자인·ⓘ 기준 시트·스팩 토글·시뮬레이터 점검(Playwright, 익명 데모; --live 포함)
-python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제·v4.1.1 동기화/기준일/실측 보정·v4.2 거울 서브탭)
+python3 test/v4_smoke_check.py    # v5.0 구조·벤토 조종석·글로벌 기준 스위치·SVG 차트·메타인지 랩 렌즈·삭제 잠금·시뮬레이터 점검(Playwright, 익명 데모; --live 포함)
+python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제·v4.1.1 동기화/기준일/실측 보정·v5.0 메타인지 랩 렌즈)
 # test/sync_v32_check.py 등 v3.x 시험은 v3.2 화면 기준의 역사 기록입니다.
 ```
 - git `user.name` / `user.email` 은 `wjoehasa-eng` / `wjoehasa-eng@users.noreply.github.com` (noreply).
@@ -83,3 +94,4 @@ python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs
 - **v4.1.1** 다중 기기 동기화(`syncLoad(false)`) · 기준일(`basis_date`) 이후 시트 기록만 합산(이중집계 방지) · 실측 보정 괴리 종목 신규 매도 손익 합산 · `.dot.wait` · 번들 불러오기 후 모달 닫기 · 툴팁 빈 삼항 정리 · sw 헤더 수정 및 `stock-note-v17`
 - **v4.2.0** 메타인지 거울 4서브탭 + 12대 심층 인사이트(자동 투자 헌법·벤치마크·금융소득종합과세·Buy&Hold·교체매매·정찰병·처분효과·하우스머니·물타기/불타기·히트맵·파레토·업종 지도·자금 체류 효율) · 범위 배지(상세 35종목 FIFO vs 전체 320종목) · 스팩 제외 토글 · 업종 키워드 분류(실제 종목명 하드코딩 제거) · `stock-note-v18`
 - **v4.2.1** 메타인지 거울 무채색 고대비 · 1결론 1시각화 리디자인(m-card · vbars · split-bar · m-strip · m-list) · [ⓘ 기준] → `분석 기준 안내` 시트 · 쏠림도 카드 정리 · `stock-note-v19`
+- **v5.0** 벤토 그리드 조종석(Bento Cockpit) 전면 리디자인 · 상단 글로벌 `앱 표시 / 실측 보정` 스위치 · SVG 폭포수·레이더·산점도·도넛·비교바 차트 · 메타인지 랩 3렌즈(드릴다운 모달) · 매매·배당 2열 워크스페이스 · `APP_VERSION 5.0.0` · `stock-note-v20`
