@@ -1,4 +1,4 @@
-"""주식노트 v4.2.0 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
+"""주식노트 v4.2.1 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
 
     python3 test/v4_smoke_check.py            # 로컬
     python3 test/v4_smoke_check.py --live     # 라이브(gh-pages) 포함
@@ -6,8 +6,9 @@
 확인: 4탭 렌더 · 고수매칭 탭 제거 · 네이버/자가점검 UI 복원(산/판 이유 칩·확신도·4문항·규율점수) ·
       삭제 잠금(평소 삭제 버튼 0개 → 관리자 모드 ON일 때만) · 성적표 토글 ·
       원금 vs 자산 추이(과거 5년 파란 자산선·기간 칩·툴팁) · 메타인지 브리핑 카드 ·
-      메타인지 거울 4서브탭(종합·헌법 / 손가락 검증 / 행동·심리 / 자본·업종) · 범위 배지(상세 FIFO vs 전체) ·
-      스팩 제외 토글 · 시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v18.
+      메타인지 거울 4서브탭(종합·헌법 / 손가락 검증 / 행동·심리 / 자본·업종) · v4.2.1 무채색 리디자인(.m-card /
+      .vbars / .split-bar / .m-strip / .m-list) · [ⓘ 기준] → 분석 기준 안내 시트(상세 FIFO vs 전체) ·
+      스팩 제외 토글 · 시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v19.
 """
 import asyncio, functools, os, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -90,33 +91,45 @@ async def check(page, base, tag):
     await page.click('#tabbar button[data-view="mirror"]')
     await page.wait_for_timeout(250)
     t3 = await page.inner_text("#mirrorRoot")
-    ok(f"{tag}: 메타인지 브리핑", "종합 투자 메타인지 브리핑" in t3 and all(x in t3 for x in ["분산도", "추격매수", "회전효율", "배당방어"]))
-    ok(f"{tag}: 잘한 판단/아픈 패턴", "잘한 판단" in t3 and "아픈 패턴" in t3)
+    ok(f"{tag}: 메타인지 건강도 요약", "투자 건강도 요약" in t3 and all(x in t3 for x in ["분산도", "추격매수", "회전효율", "배당방어"]))
+    ok(f"{tag}: v4.2.1 m-card 리디자인", await page.locator("#mirrorRoot .m-card").count() >= 3 and await page.locator("#mirrorRoot .mg-grid .mg-item").count() == 4 and "5년 데이터 기반 투자 헌법" in t3 and await page.locator("#mirrorRoot .m-rules .m-rule").count() >= 1)
+    ok(f"{tag}: 구형 ins-box/범위 설명문 제거", await page.locator("#mirrorRoot .ins-box, #mirrorRoot .ins-grid2, #mirrorRoot .ins-grid3, #mirrorRoot .scope-note").count() == 0)
     ok(f"{tag}: v4.2 4서브탭", await page.locator("#mirrorSubSeg button").count() == 4 and all(x in t3 for x in ["종합·헌법", "손가락 검증", "행동·심리", "자본·업종"]))
     sc = await page.evaluate("() => window.__snView.deep.scope")
     d_badge = f"상세 {sc['detailStocks']}종목 FIFO"
     t_badge = f"전체 {sc['realizedStocks']}종목"
-    ok(f"{tag}: v4.2 범위 배지(상세 FIFO / 전체)", d_badge in t3 and t_badge in t3 and "분석 범위" in t3, (d_badge, t_badge))
+    ok(f"{tag}: v4.2.1 ⓘ 기준 버튼", await page.locator("#btnScopeInfo").count() == 1 and "ⓘ 기준" in await page.inner_text("#btnScopeInfo"))
+    await page.click("#btnScopeInfo")
+    await page.wait_for_timeout(200)
+    sheet_title = await page.inner_text("#sheetTitle")
+    sheet_body = await page.inner_text("#sheetBody")
+    ok(f"{tag}: 분석 기준 안내 시트 열림", "open" in await page.get_attribute("#modal", "class") and sheet_title == "분석 기준 안내" and d_badge in sheet_body and t_badge in sheet_body and "업종" in sheet_body, (sheet_title, d_badge, t_badge))
+    await page.click("#btnScopeClose")
+    await page.wait_for_timeout(150)
+    ok(f"{tag}: 분석 기준 시트 닫기", "open" not in await page.get_attribute("#modal", "class"))
     subs = [
-        ("summary", "종합·헌법", ["자동 투자 헌법", "동일 현금흐름 벤치마크", "금융소득종합과세"]),
-        ("alpha", "손가락 검증", ["Buy & Hold 대결", "교체매매(자본 재배치)", "정찰병(1~2주)", d_badge]),
-        ("behavior", "행동·심리", ["처분 효과", "하우스머니", "물타기", "4대 기본 패턴 진단", d_badge]),
-        ("capital", "자본·업종", ["2차원 히트맵", "파레토(Power Law)", "업종(능력 범위) 지도", "종목 실현손익", d_badge, t_badge]),
+        ("summary", "종합·헌법", ["5년 데이터 기반 투자 헌법", "벤치마크 대결", "금융소득종합과세 한도"], ".vbars"),
+        ("alpha", "손가락 검증", ['"가만히 뒀더라면" 대결', "교체매매(자본 재배치) 성과", "정찰병(1~2주) 매도 타이밍"], ".split-bar"),
+        ("behavior", "행동·심리", ["처분 효과", "대박 직후", "물타기 vs 불타기 성적표", "4대 기본 습관 요약"], ".m-strip"),
+        ("capital", "자본·업종", ["보유기간 × 베팅크기 히트맵", "파레토(Power Law) 의존도", "업종별 능력 범위", "자금 체류 효율", "종목 실현손익"], ".hm-table"),
     ]
-    for sub, label, keys in subs:
+    for sub, label, keys, sel in subs:
         await page.click(f'#mirrorSubSeg button[data-sub="{sub}"]')
         await page.wait_for_timeout(200)
         tx = await page.inner_text("#mirrorRoot")
         ok(f"{tag}: 서브탭 {label}", all(k in tx for k in keys), [k for k in keys if k not in tx])
+        ok(f"{tag}: 서브탭 {label} m-card · {sel}", await page.locator("#mirrorRoot .m-card").count() >= 3 and await page.locator(f"#mirrorRoot {sel}").count() >= 1 and await page.locator("#mirrorRoot .m-head .m-title").count() >= 3, (await page.locator("#mirrorRoot .m-card").count(), await page.locator(f"#mirrorRoot {sel}").count()))
+        ov = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        ok(f"{tag}: 서브탭 {label} 가로 넘침 없음", ov <= 1, ov)
         ok(f"{tag}: 서브탭 {label} NaN/undefined 없음", not any(w in tx for w in ["NaN", "undefined", "Infinity"]))
     sp = await page.inner_text("#btnSpacToggle")
     await page.click("#btnSpacToggle")
     await page.wait_for_timeout(250)
     sp2 = await page.inner_text("#btnSpacToggle")
-    ok(f"{tag}: 스팩 제외 토글", sp.startswith("✓ 스팩 제외") and sp2.startswith("스팩 포함"), (sp, sp2))
+    ok(f"{tag}: 스팩 제외 토글", "스팩 제외" in sp and "스팩 포함" in sp2, (sp, sp2))
     await page.click("#btnSpacToggle")
     await page.wait_for_timeout(250)
-    ok(f"{tag}: 스팩 토글 복원", (await page.inner_text("#btnSpacToggle")).startswith("✓ 스팩 제외"))
+    ok(f"{tag}: 스팩 토글 복원", "스팩 제외" in await page.inner_text("#btnSpacToggle"))
     await page.click('#tabbar button[data-view="sim"]')
     await page.wait_for_timeout(250)
     before = await page.inner_text("#targetResult")
@@ -140,7 +153,7 @@ async def main():
         await check(page, LOCAL, "로컬")
         if "--live" in sys.argv:
             sw = await page.evaluate("async () => (await (await fetch('sw.js', {cache:'no-store'})).text()).match(/stock-note-v\\d+/)?.[0]")
-            ok("live: sw 캐시 v18", sw == "stock-note-v18", sw)
+            ok("live: sw 캐시 v19", sw == "stock-note-v19", sw)
             page2 = await ctx.new_page()
             await check(page2, LIVE, "라이브")
         await b.close()
