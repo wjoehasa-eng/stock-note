@@ -1,6 +1,9 @@
 <!doctype html>
 <!--
-  주식노트 (stock-note) v5.0 — 벤토 그리드 조종석(Bento Cockpit) 전면 리디자인 + 12대 심층 인사이트 엔진 + 뇌동매매 방지 매매기록·복기 + 삭제 잠금(관리자 모드) + 5년 투자 거울
+  주식노트 (stock-note) v5.1 — 벤토 그리드 조종석(Bento Cockpit) + 12대 심층 인사이트 엔진 + 위험 스캔·MDD·통합 마스터 테이블 + 뇌동매매 방지 매매기록·복기 + 삭제 잠금(관리자 모드) + 5년 투자 거울
+  · v5.1: ① 현재 보유 종목 위험도 스캔(조종석 Row 3 좌측 — 비중 쏠림·깊은 손실·고점 추격·물타기·손실 업종 경고),
+    ② 연도별 실력 진화(2021~2026) & 5년 최대 낙폭(MDD) 언더워터 차트(svgUnderwaterChart),
+    ③ 전 종목 통합 마스터 테이블(.mt-tbl — 현역 vs 졸업·종목명/업종 검색·컬럼 정렬·더 보기).
   · v5.0: 12-Column Bento Grid 조종석(조종석 · 매매·배당 · 메타인지 랩 · 시뮬레이터), 상단 글로벌 [앱 표시 / 실측 보정] 스위치,
     SVG 폭포수·도넛·레이더·산점도·비교바 시각화 엔진, 메타인지 랩 3개 집중 렌즈(핵심 진단 / 손가락·교체 검증 / 자본·업종·히트맵)로 재구성.
   · v4.2.1: 탭 3(메타인지 거울)을 무채색 고대비 카드(m-card)로 정리 — 카드마다 1결론(큰 숫자+한줄) → 1시각화(vbars·split-bar) → 미니 스트립(m-strip)·리스트(m-list) 순.
@@ -26,7 +29,7 @@
 <meta name="theme-color" content="#E9EEF4">
 <meta name="description" content="매매 기록·배당·5년 투자 거울(성적표·메타인지·시뮬레이터)을 한곳에. 기록은 이 기기와 내 구글 시트에만 저장됩니다.">
 <meta name="robots" content="noindex, nofollow">
-<title>주식노트 v5.0 — 투자 조종석</title>
+<title>주식노트 v5.1 — 투자 조종석</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -859,6 +862,53 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
   .lens-tabs button{padding:8px 4px;font-size:12.5px;text-align:center}
 }
 
+
+/* ============ v5.1 추가: 현재 보유 위험 스캔 · 연도별 진화 & MDD · 통합 마스터 테이블 ============ */
+.risk-list{display:flex;flex-direction:column;gap:8px}
+.risk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sub);border:1px solid var(--sub-line);border-radius:13px;padding:11px 12px}
+.risk-l{min-width:0;flex:1}
+.risk-name{font-size:14.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.risk-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.rpill{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--card);border:1px solid var(--sub-line);color:var(--ink2);white-space:nowrap}
+.rpill.hi{background:var(--amber-weak);border-color:var(--amber-line);color:var(--amber)}
+.rpill.crit{background:var(--red-weak);border-color:var(--red-line);color:var(--red-deep)}
+
+/* 연도별 실력 진화 + MDD 2열 */
+.evo-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+.evo-tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.evo-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:420px}
+.evo-tbl th{text-align:right;font-size:11.5px;font-weight:700;color:var(--ink2);padding:7px 6px;border-bottom:1px solid var(--sub-line);white-space:nowrap}
+.evo-tbl th:first-child,.evo-tbl td:first-child{text-align:left;padding-left:2px}
+.evo-tbl td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--sub-line);font-weight:700;color:var(--ink);white-space:nowrap}
+.evo-tbl tr:last-child td{border-bottom:0}
+
+/* 전 종목 통합 마스터 테이블 */
+.mt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mt-controls .search{flex:1;min-width:160px;height:40px;font-size:14px}
+.mt-controls .seg{flex:none}
+.mt-controls .seg button{padding:7px 11px;font-size:13px}
+.mt-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px}
+.mt-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:620px}
+.mt-tbl th{text-align:right;font-size:12px;font-weight:800;color:var(--ink2);padding:8px 8px;border-bottom:1.5px solid var(--sub-line);white-space:nowrap;cursor:pointer;user-select:none}
+.mt-tbl th:hover{color:var(--ink)}
+.mt-tbl th.on{color:var(--blue-deep)}
+.mt-tbl th:first-child,.mt-tbl td:first-child{text-align:left;padding-left:4px}
+.mt-tbl td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--sub-line);font-weight:700;color:var(--ink);white-space:nowrap}
+.mt-tbl tr:last-child td{border-bottom:0}
+.mt-name{font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
+.mt-badge{font-size:10.5px;font-weight:800;padding:1.5px 6px;border-radius:5px;background:var(--sub);color:var(--ink2)}
+.mt-badge.hold{background:var(--blue-weak);color:var(--blue-deep)}
+.sec-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+
+@media (max-width:960px){
+  .evo-grid{grid-template-columns:1fr}
+  .sec-grid2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .mt-controls{flex-direction:column;align-items:stretch}
+  .mt-controls .seg{width:100%}
+}
+
 </style>
 </head>
 <body>
@@ -866,7 +916,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
   <div class="wrap tbinner">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span>
-      <span>주식노트</span><span class="ver">v5.0</span>
+      <span>주식노트</span><span class="ver">v5.1</span>
     </div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="score" class="on">조종석</button>
@@ -944,7 +994,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
 /* ========================================================== 0. 상수 · 유틸 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
 var MIRROR_KEY = 'stocknote.mirror.v1';
-var APP_VERSION = '5.0.0';
+var APP_VERSION = '5.1.0';
 var SS_VIEW = 'stocknote.view';
 var TABS = ['score', 'records', 'mirror', 'sim'];
 /* v3.2 뇌동매매 방지 상수 복원 (고수매칭 아카이브 제외) */
@@ -1174,6 +1224,7 @@ var state = {
   tlCode: null, tlLimit: 40,
   realizedMode: 'top', realizedQuery: '', realizedLimit: 30,
   mirrorSub: 'summary', mirrorLens: 'core', scoreChartTab: 'turnover', hideSpac: true,
+  masterTab: 'all', masterSort: 'totalPnl', masterDir: -1, masterQuery: '', masterLimit: 30,
   simCode: null, simAddMan: 0, simTarget: null,
   admin: false, syncAt: ''
 };
@@ -1958,6 +2009,76 @@ function analyzeDeepInsights(v){
     rules.push({ level:'good', ico:'✅', title:'현재 매매 패턴이 안정적입니다', desc:'5년 기록상 뚜렷한 편향이나 과도한 리스크가 감지되지 않았습니다.' });
   }
 
+  /* v5.1-A: 연도별 실력 진화 (2021~2026) */
+  var evoMap = {};
+  (v.yearly || []).forEach(function(y){
+    if (!y || !y.year) return;
+    if (num(y.trade_count) > 0 || num(y.dividend_net_won) > 0){
+      evoMap[y.year] = { year:y.year, trades:num(y.trade_count), turnover:num(y.turnover_won), divNet:num(y.dividend_net_won), closedN:0, wins:0, daysSum:0, pnlSum:0 };
+    }
+  });
+  closedLots.forEach(function(l){
+    var yr = Number(String(l.sellDate || '').slice(0, 4));
+    if (!yr) return;
+    var row = evoMap[yr] || (evoMap[yr] = { year:yr, trades:0, turnover:0, divNet:0, closedN:0, wins:0, daysSum:0, pnlSum:0 });
+    row.closedN++; if (l.isWin) row.wins++;
+    row.daysSum += num(l.holdDays); row.pnlSum += num(l.pnl);
+  });
+  var yearlyEvo = Object.keys(evoMap).map(function(k){
+    var r = evoMap[k];
+    r.winRate = r.closedN > 0 ? (r.wins / r.closedN * 100) : null;
+    r.avgDays = r.closedN > 0 ? Math.round(r.daysSum / r.closedN) : null;
+    return r;
+  }).sort(function(a, b){ return a.year - b.year; });
+
+  /* v5.1-B: 5년 MDD (최대 낙폭) & 언더워터 곡선 */
+  var mddSeries = [], runPeak = 0, runPeakDate = '', maxDdPct = 0, mddPeakDate = '', mddTroughDate = '', mddPeakVal = 0, mddTroughVal = 0;
+  (tr.asset || []).forEach(function(pt){
+    var val = num(pt && pt.total);
+    if (!(val > 0)) return;
+    if (val > runPeak){ runPeak = val; runPeakDate = pt.date; }
+    var dd = runPeak > 0 ? ((val / runPeak - 1) * 100) : 0;
+    mddSeries.push({ date:pt.date, dd:dd, val:val });
+    if (dd < maxDdPct){
+      maxDdPct = dd; mddPeakDate = runPeakDate; mddTroughDate = pt.date; mddPeakVal = runPeak; mddTroughVal = val;
+    }
+  });
+  var mdd = { maxDdPct:maxDdPct, peakDate:mddPeakDate, troughDate:mddTroughDate, peakVal:mddPeakVal, troughVal:mddTroughVal, series:mddSeries };
+
+  /* v5.1-C: 현재 보유 종목 위험도 스캔 (과거 최악 패턴 대입) */
+  var downBuyCntByStock = {};
+  allBuys.forEach(function(b){ if (b.bKind === 'down') downBuyCntByStock[b.stock] = (downBuyCntByStock[b.stock] || 0) + 1; });
+  var hpMap = {};
+  ((pats.high_price_chasing && pats.high_price_chasing.top) || []).forEach(function(x){ if (x && x.name) hpMap[x.name] = num(x.share_85_pct); });
+  var totImpPrin = Math.max(1, num(pfImp.principal_won));
+  var holdingRisks = [];
+  stocks.forEach(function(s){
+    if (!s || !(num(s.shares_held) > 0) || !(num(s.principal_won) > 0)) return;
+    var flags = [];
+    var wt = num(s.principal_won) / totImpPrin * 100;
+    var sec = classifySector(s.name, s.market, userSectors);
+    var dCnt = downBuyCntByStock[s.name] || 0;
+    var hpPct = hpMap[s.name] || 0;
+    if (wt >= 25) flags.push({ label:'비중 쏠림 ' + wt.toFixed(0) + '%', lv:'crit' });
+    if (num(s.unrealized_pct) <= -20) flags.push({ label:'깊은 손실 ' + pctS(s.unrealized_pct, 1), lv:'crit' });
+    if (hpPct >= 50) flags.push({ label:'고점 추격 ' + hpPct.toFixed(0) + '%', lv:'hi' });
+    if (dCnt >= 4) flags.push({ label:'물타기 ' + dCnt + '회', lv:'hi' });
+    if (losingSectors.indexOf(sec) >= 0) flags.push({ label:'손실 업종(' + sec + ')', lv:'hi' });
+    if (flags.length){
+      holdingRisks.push({ name:s.name, code:s.code, principal:num(s.principal_won), unrealizedPnl:num(s.unrealized_pnl_won), unrealizedPct:num(s.unrealized_pct), flags:flags });
+    }
+  });
+  holdingRisks.sort(function(a, b){ return (b.flags.length - a.flags.length) || (a.unrealizedPnl - b.unrealizedPnl); });
+
+  /* v5.1-D: 전 종목 통합 마스터 테이블 데이터 (현역 vs 졸업) */
+  var stockMetaMap = {};
+  stocks.forEach(function(s){ if (s) stockMetaMap[s.name] = { code:s.code, shares:num(s.shares_held), tradeCount:num(s.trade_count) }; });
+  var masterStocks = allStockStats.map(function(o){
+    var meta = stockMetaMap[o.name] || {};
+    var isHolding = num(meta.shares) > 0;
+    return Object.assign({}, o, { code:meta.code || '', shares:num(meta.shares), tradeCount:num(meta.tradeCount), isHolding:isHolding });
+  });
+
   return {
     scope: { detailStocks: Object.keys(detailStockSet).length, detailTrades: detailTradeCount, realizedStocks: realizedRows.length, holdingOnlyStocks: holdingOnlyStocks, totalStocks: allStockStats.length, filteredStocks: filteredStats.length, spacCount: spacCount },
     bh: { cases:bhCases, sumBh:bhSumBh, sumAct:bhSumAct, netAlpha:bhSumAct - bhSumBh, winActive:bhWinActive, topActive:bhTopActive, topHold:bhTopHold },
@@ -1973,6 +2094,10 @@ function analyzeDeepInsights(v){
     bench: { actual:curNetTotal, deposit:bmDepGain, index:bmIdxGain, alphaDep:curNetTotal - bmDepGain, alphaIdx:curNetTotal - bmIdxGain, frictionFee:frictionFee, frictionDivTax:frictionDivTax, frictionDominoGap:frictionDominoGap, totalFriction:totalFriction },
     tax: { year:latestDivYear.year, gross:num(latestDivYear.gross_won), net:num(latestDivYear.net_won), limit:taxLimit, usedPct:taxUsedPct, remain:taxRemain },
     scatterLots: closedLots.slice(),
+    yearlyEvo: yearlyEvo,
+    mdd: mdd,
+    holdingRisks: holdingRisks,
+    masterStocks: masterStocks,
     rules: rules
   };
 }
@@ -2325,6 +2450,31 @@ function svgVertCompareChart(items){
   return s;
 }
 
+
+function svgUnderwaterChart(mdd){
+  var arr = (mdd && mdd.series) || [];
+  if (arr.length < 2) return '<div class="empty">자산 추이 데이터가 충분하지 않아요</div>';
+  var W = 380, H = 160, padL = 38, padR = 10, padT = 14, padB = 24;
+  var minDd = Math.min(-10, num(mdd.maxDdPct) * 1.15);
+  function X(i){ return padL + (i / (arr.length - 1)) * (W - padL - padR); }
+  function Y(dd){ return padT + (dd / minDd) * (H - padT - padB); }
+  var path = 'M' + X(0).toFixed(1) + ' ' + Y(0).toFixed(1);
+  arr.forEach(function(p, i){ path += ' L' + X(i).toFixed(1) + ' ' + Y(p.dd).toFixed(1); });
+  var area = path + ' L' + X(arr.length - 1).toFixed(1) + ' ' + Y(0).toFixed(1) + ' Z';
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="5년 최대 낙폭 언더워터 차트">';
+  s += '<line x1="' + padL + '" y1="' + padT + '" x2="' + (W - padR) + '" y2="' + padT + '" stroke="var(--sub-line)" stroke-width="1"/>';
+  [0, minDd / 2, minDd].forEach(function(yv){
+    var yy = Y(yv);
+    s += '<text x="' + (padL - 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" font-weight="700" fill="var(--ink2)">' + Math.round(yv) + '%</text>';
+  });
+  s += '<path d="' + area + '" fill="rgba(49,130,246,0.16)"/>';
+  s += '<path d="' + path + '" fill="none" stroke="#3182F6" stroke-width="1.8" stroke-linejoin="round"/>';
+  s += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="10" font-weight="600" fill="var(--ink2)">' + esc(arr[0].date.slice(0, 7)) + '</text>';
+  s += '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" font-size="10" font-weight="600" fill="var(--ink2)">' + esc(arr[arr.length - 1].date.slice(0, 7)) + '</text>';
+  s += '</svg>';
+  return s;
+}
+
 /* ========================================================== 7. 탭 1 · 성적표 */
 function renderScore(v){
   var root = $('#scoreRoot');
@@ -2401,8 +2551,18 @@ function renderScore(v){
       rightChartBody +
     '</section>' +
 
-    /* Row 3 Full (12 cols): 나무증권 실측 교차검증 */
-    '<section class="b-card col-12">' +
+    /* Row 3 Left (6 cols): 현재 보유 종목 위험도 스캔 */
+    '<section class="b-card col-6">' +
+      '<div class="b-head"><div class="b-title">현재 보유 종목 위험도 스캔</div><span class="b-tag">' + (dp.holdingRisks.length ? dp.holdingRisks.length + '종목 주의' : '양호') + '</span></div>' +
+      '<div class="risk-list">' + (dp.holdingRisks.length ? dp.holdingRisks.slice(0, 4).map(function(r){
+        return '<div class="risk-row"><div class="risk-l"><div class="risk-name">' + esc(r.name) + ' <span class="' + cls(r.unrealizedPnl) + '" style="font-size:13px">' + kor(r.unrealizedPnl, { sign:true }) + ' (' + pctS(r.unrealizedPct, 1) + ')</span></div>' +
+          '<div class="risk-tags">' + r.flags.map(function(f){ return '<span class="rpill ' + f.lv + '">' + esc(f.label) + '</span>'; }).join('') + '</div></div>' +
+          '<button type="button" class="disc-go" data-jump="' + esc(r.code) + '">보기</button></div>';
+      }).join('') : '<div class="empty">과거 최악 패턴과 겹치는 보유 종목이 없어요.</div>') + '</div>' +
+    '</section>' +
+
+    /* Row 3 Right (6 cols): 나무증권 실측 교차검증 */
+    '<section class="b-card col-6">' +
       '<div class="b-head"><div class="b-title">증권사(나무증권) 실측 교차검증</div><span class="b-tag">' + nvList.length + '종목 대조 완료</span></div>' +
       '<div class="disc-list">' + (nvRows || '<div class="empty">실측 대조 완료 종목이 없어요</div>') + '</div>' +
     '</section>' +
@@ -3306,6 +3466,34 @@ function propBarHTML(val, maxVal, colorCls){
   return '<div class="vbar-track"><div class="vbar-fill ' + (colorCls || '') + '" style="width:' + Math.max(val > 0 ? 3 : 0, w).toFixed(1) + '%"></div></div>';
 }
 
+function renderMasterTable(v){
+  var el = $('#mtBody'), cnt = $('#mtCount'), more = $('#mtMore');
+  if (!el) return;
+  var dp = v.deep || analyzeDeepInsights(v);
+  var arr = (dp.masterStocks || []).slice();
+  if (state.hideSpac) arr = arr.filter(function(x){ return !x.isSpac; });
+  if (state.masterTab === 'hold') arr = arr.filter(function(x){ return x.isHolding; });
+  else if (state.masterTab === 'grad') arr = arr.filter(function(x){ return !x.isHolding; });
+  var q = (state.masterQuery || '').trim().toLowerCase();
+  if (q) arr = arr.filter(function(x){ return String(x.name).toLowerCase().indexOf(q) >= 0 || String(x.sector).toLowerCase().indexOf(q) >= 0; });
+  var key = state.masterSort || 'totalPnl', dir = state.masterDir || -1;
+  arr.sort(function(a, b){ return (num(a[key]) - num(b[key])) * dir; });
+  var total = arr.length, shown = arr.slice(0, state.masterLimit);
+  el.innerHTML = shown.map(function(x){
+    return '<tr>' +
+      '<td><div class="mt-name">' + esc(x.name) + '<span class="mt-badge ' + (x.isHolding ? 'hold' : '') + '">' + (x.isHolding ? '현역' : '졸업') + '</span></div></td>' +
+      '<td style="color:var(--ink2);font-weight:600">' + esc(x.sector) + '</td>' +
+      '<td>' + (x.principal ? kor(x.principal) : '—') + '</td>' +
+      '<td class="' + cls(x.realized) + '">' + (x.realized ? kor(x.realized, { sign:true }) : '—') + '</td>' +
+      '<td class="' + cls(x.unrealized) + '">' + (x.unrealized ? kor(x.unrealized, { sign:true }) : '—') + '</td>' +
+      '<td class="green">' + (x.divNet ? kor(x.divNet) : '—') + '</td>' +
+      '<td class="' + cls(x.totalPnl) + '" style="font-weight:800">' + kor(x.totalPnl, { sign:true }) + '</td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--ink2)">조건에 맞는 종목이 없어요</td></tr>';
+  if (cnt) cnt.textContent = total + '종목 중 ' + Math.min(shown.length, total) + '개 표시';
+  if (more) more.classList.toggle('hidden', shown.length >= total);
+}
+
 function openDrillSheet(title, rowsHTML, note){
   var html = '<div class="m-list" style="margin-top:0;border-top:0">' + (rowsHTML || '<div class="empty">표시할 상세 내역이 없어요</div>') + '</div>' +
     (note ? '<div class="b-sub" style="margin-top:12px">' + esc(note) + '</div>' : '') +
@@ -3380,6 +3568,23 @@ function renderMirror(v){
           '<div class="b-head"><div class="b-title">벤치마크 &amp; 파레토 비교</div><span class="b-tag">' + (isAdj ? '실측 보정' : '앱 표시') + '</span></div>' +
           '<div class="svg-box">' + svgVertCompareChart(cmpItems) + '</div>' +
           '<div class="b-sub" style="margin-top:8px">마찰비용: 매매 제비용 <b>' + kor(bm.frictionFee) + '</b> + 배당세 <b>' + kor(bm.frictionDivTax) + '</b> · 도미노 착시 <b>' + kor(bm.frictionDominoGap) + '</b></div>' +
+        '</section>' +
+
+        /* 5) 연도별 실력 진화 & 5년 최대 낙폭(MDD) (12 cols) */
+        '<section class="b-card col-12">' +
+          '<div class="b-head"><div class="b-title">연도별 실력 진화 &amp; 5년 최대 낙폭 (MDD)</div><span class="b-tag">최대 낙폭 ' + (dp.mdd.maxDdPct < 0 ? dp.mdd.maxDdPct.toFixed(1) + '%' : '0%') + '</span></div>' +
+          '<div class="evo-grid">' +
+            '<div>' +
+              '<div class="b-big md down">' + (dp.mdd.maxDdPct < 0 ? dp.mdd.maxDdPct.toFixed(1) + '%' : '0.0%') + '<small> (최대 낙폭 MDD)</small></div>' +
+              '<div class="b-sub">' + (dp.mdd.peakDate ? ('고점 ' + esc(dp.mdd.peakDate) + ' → 저점 ' + esc(dp.mdd.troughDate)) : '낙폭 구간 없음') + '</div>' +
+              '<div class="svg-box" style="margin-top:8px">' + svgUnderwaterChart(dp.mdd) + '</div>' +
+            '</div>' +
+            '<div class="evo-tbl-wrap"><table class="evo-tbl"><thead><tr><th>연도</th><th>거래</th><th>승률</th><th>평균보유</th><th>FIFO 실현</th><th>세후배당</th></tr></thead><tbody>' +
+              (dp.yearlyEvo || []).map(function(y){
+                return '<tr><td><b>' + y.year + '년</b></td><td>' + fmt(y.trades) + '건</td><td>' + (y.winRate != null ? y.winRate.toFixed(0) + '%' : '—') + '</td><td>' + (y.avgDays != null ? y.avgDays + '일' : '—') + '</td><td class="' + cls(y.pnlSum) + '">' + (y.closedN ? kor(y.pnlSum, { sign:true }) : '—') + '</td><td class="green">' + (y.divNet ? kor(y.divNet) : '—') + '</td></tr>';
+              }).join('') +
+            '</tbody></table></div>' +
+          '</div>' +
         '</section>' +
       '</div>';
   }
@@ -3501,10 +3706,10 @@ function renderMirror(v){
           '</div>' +
         '</section>' +
 
-        /* 3) 업종별 손익 능력 범위 (6 cols) */
-        '<section class="b-card col-6">' +
+        /* 3) 업종별 손익 능력 범위 (12 cols, 2열 그리드) */
+        '<section class="b-card col-12">' +
           '<div class="b-head"><div class="b-title">업종별 누적 총손익</div><span class="b-tag">' + sc2.list.length + '개 업종</span></div>' +
-          '<div>' + sc2.list.map(function(s){
+          '<div class="sec-grid2">' + sc2.list.map(function(s){
             var wr = s.count ? Math.round(s.wins / s.count * 100) : 0;
             return '<div class="sec-item"><div class="sec-top"><div><span class="sec-name">' + esc(s.sector) + '</span><span class="sec-meta">' + s.count + '종 · 승률 ' + wr + '%</span></div>' +
               '<span class="sec-pnl ' + cls(s.totalPnl) + '">' + kor(s.totalPnl, { sign:true }) + '</span></div>' +
@@ -3512,20 +3717,36 @@ function renderMirror(v){
           }).join('') + '</div>' +
         '</section>' +
 
-        /* 4) 전체 실현손익 검색·순위 (6 cols) */
-        '<section class="b-card col-6">' +
-          '<div class="b-head"><div class="b-title">' + rzEff.length + '종목 실현손익</div><span class="b-tag">' + (isAdj ? '실측 보정' : '5년 누적') + '</span></div>' +
-          '<div class="b-sub" style="margin-top:0">이익 ' + win.length + '종 <b class="up">' + kor(winSum, { sign:true }) + '</b> · 손실 ' + lose.length + '종 <b class="down">' + kor(loseSum, { sign:true }) + '</b></div>' +
-          '<input class="search" id="rzSearch" type="search" placeholder="종목명 검색" value="' + esc(state.realizedQuery) + '" autocomplete="off" style="margin-top:10px">' +
-          '<div class="seg rz-tools" id="rzSeg">' +
-            '<button type="button" data-mode="top" class="' + (state.realizedMode === 'top' ? 'on' : '') + '">TOP 이익</button>' +
-            '<button type="button" data-mode="bottom" class="' + (state.realizedMode === 'bottom' ? 'on' : '') + '">BOTTOM 손실</button>' +
-            '<button type="button" data-mode="all" class="' + (state.realizedMode === 'all' ? 'on' : '') + '">전체 순위</button>' +
-          '</div>' +
-          '<div class="rz-count" id="rzCount"></div>' +
-          '<div id="rzList"></div>' +
-          '<button type="button" class="btn ghost block more-btn" id="rzMore">더 보기</button>' +
-        '</section>' +
+        /* 4) 전 종목 통합 마스터 테이블 (현역 vs 졸업, 12 cols) */
+        (function(){
+          var ms = (dp.masterStocks || []).filter(function(x){ return !state.hideSpac || !x.isSpac; });
+          var hList = ms.filter(function(x){ return x.isHolding; });
+          var gList = ms.filter(function(x){ return !x.isHolding; });
+          var hSum = hList.reduce(function(a, x){ return a + x.totalPnl; }, 0);
+          var gSum = gList.reduce(function(a, x){ return a + x.totalPnl; }, 0);
+          var sKey = state.masterSort || 'totalPnl', sDir = state.masterDir || -1;
+          function th(k, lbl){ return '<th data-msort="' + k + '" class="' + (sKey === k ? 'on' : '') + '">' + lbl + (sKey === k ? (sDir < 0 ? ' ↓' : ' ↑') : '') + '</th>'; }
+          return '<section class="b-card col-12">' +
+            '<div class="b-head"><div class="b-title">전 종목 통합 마스터 테이블 (' + ms.length + '종목)</div><span class="b-tag">' + (isAdj ? '실측 보정' : '5년 누적') + '</span></div>' +
+            '<div class="m-strip two" style="margin-top:0">' +
+              '<div class="m-stat"><div class="sk">현역 (현재 보유 ' + hList.length + '종목)</div><div class="sv ' + cls(hSum) + '">' + kor(hSum, { sign:true }) + '원</div></div>' +
+              '<div class="m-stat"><div class="sk">졸업 (청산 완료 ' + gList.length + '종목)</div><div class="sv ' + cls(gSum) + '">' + kor(gSum, { sign:true }) + '원</div></div>' +
+            '</div>' +
+            '<div class="mt-controls">' +
+              '<div class="seg" id="mtSeg">' +
+                '<button type="button" data-mtab="all" class="' + (state.masterTab === 'all' ? 'on' : '') + '">전체</button>' +
+                '<button type="button" data-mtab="hold" class="' + (state.masterTab === 'hold' ? 'on' : '') + '">현역(' + hList.length + ')</button>' +
+                '<button type="button" data-mtab="grad" class="' + (state.masterTab === 'grad' ? 'on' : '') + '">졸업(' + gList.length + ')</button>' +
+              '</div>' +
+              '<input class="search" id="mtSearch" type="search" placeholder="종목명·업종 검색" value="' + esc(state.masterQuery) + '" autocomplete="off">' +
+            '</div>' +
+            '<div class="rz-count" id="mtCount"></div>' +
+            '<div class="mt-wrap"><table class="mt-tbl"><thead><tr><th>종목명</th><th>업종</th>' +
+              th('principal','원금') + th('realized','실현') + th('unrealized','평가') + th('divNet','배당') + th('totalPnl','총손익') +
+            '</tr></thead><tbody id="mtBody"></tbody></table></div>' +
+            '<button type="button" class="btn ghost block more-btn" id="mtMore">더 보기</button>' +
+          '</section>';
+        })() +
       '</div>';
   }
 
@@ -3585,18 +3806,26 @@ function renderMirror(v){
   }
 
   if (lens === 'capital'){
-    $$('#rzSeg button').forEach(function(b){
+    $$('#mtSeg button').forEach(function(b){
       b.onclick = function(){
-        state.realizedMode = b.getAttribute('data-mode'); state.realizedLimit = 30;
-        $$('#rzSeg button').forEach(function(x){ x.classList.toggle('on', x === b); });
-        renderRealizedList(v);
+        state.masterTab = b.getAttribute('data-mtab'); state.masterLimit = 30;
+        $$('#mtSeg button').forEach(function(x){ x.classList.toggle('on', x === b); });
+        renderMasterTable(v);
       };
     });
-    var search = $('#rzSearch');
-    if (search) search.oninput = function(){ state.realizedQuery = search.value; state.realizedLimit = 30; renderRealizedList(v); };
-    var more = $('#rzMore');
-    if (more) more.onclick = function(){ state.realizedLimit += 40; renderRealizedList(v); };
-    renderRealizedList(v);
+    $$('#mirrorRoot [data-msort]').forEach(function(th){
+      th.onclick = function(){
+        var k = th.getAttribute('data-msort');
+        if (state.masterSort === k) state.masterDir *= -1;
+        else { state.masterSort = k; state.masterDir = -1; }
+        renderMirror(v);
+      };
+    });
+    var ms = $('#mtSearch');
+    if (ms) ms.oninput = function(){ state.masterQuery = ms.value; state.masterLimit = 30; renderMasterTable(v); };
+    var mm = $('#mtMore');
+    if (mm) mm.onclick = function(){ state.masterLimit += 40; renderMasterTable(v); };
+    renderMasterTable(v);
   }
 }
 
