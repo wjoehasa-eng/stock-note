@@ -1,4 +1,4 @@
-# 주식노트 (stock-note) v5.0
+# 주식노트 (stock-note) v5.1
 
 매매·배당을 기록하고, 5년 투자 기록으로 나의 매매 습관을 비춰 보는 설치형 웹앱(PWA).
 **공개 저장소에는 실제 계좌 금액·종목·거래내역이 전혀 없다.** 기본 상태는 익명 데모 데이터이고,
@@ -7,6 +7,14 @@
 - 라이브: <https://wjoehasa-eng.github.io/stock-note/> (데모 `?demo=1`)
 - 소스: `index.html`(단일 파일: HTML+CSS+JS) · `sw.js` · `manifest.webmanifest` · 아이콘 · `krx-codes.json`
 - 백엔드(비공개 시트에 붙이는 Apps Script): `apps-script/Code.gs` **v1.6.0**
+
+## v5.1 — 위험 스캔 · 연도별 진화 & 5년 MDD · 전 종목 통합 마스터 테이블
+제미나이 v5.1 HTML을 v5.0 위에 반영했다(표시 레이어 추가, 시트 동기화·이중집계 방지·삭제 잠금·업종 키워드 분류·레이더 라벨 여백 로직 그대로 유지).
+- **현재 보유 종목 위험도 스캔**(조종석 Row 3 좌측 `.risk-list`/`.risk-row`): 보유 종목별로 과거 최악 패턴(비중 쏠림 ≥25%·깊은 손실 ≤−20%·고점 추격 ≥50%·물타기 ≥4회·손실 업종)과 겹치면 경고 태그(`.rpill` hi/crit)로 표시하고 [보기]로 기록 타임라인에 바로 이동.
+- **연도별 실력 진화 & 5년 최대 낙폭(MDD)**: 연도별 거래·승률·평균보유·FIFO 실현·세후 배당 표(`.evo-tbl`, 2021~2026)와 자산 추이 기준 최대 낙폭·고점→저점 언더워터 곡선(`svgUnderwaterChart`)을 2열(`.evo-grid`)로 표시.
+- **전 종목 통합 마스터 테이블**(`.mt-tbl`): 전체 보유·청산 종목을 `현역`(보유)과 `졸업`(청산) 배지로 구분, 현역/졸업 합계 스트립, 전체·현역·졸업 탭(`#mtSeg`), 종목명·업종 검색(`#mtSearch`), 컬럼 클릭 정렬(`data-msort`: 원금·실현·평가·배당·총손익), 더 보기(`#mtMore`). 기존 실현손익 검색·순위 카드를 대체.
+- **업종별 손익 능력 범위**: 12열 2열 그리드(`.sec-grid2`)로 확장.
+- **버전 표기**: `APP_VERSION = '5.1.0'`, `<title>주식노트 v5.1 — 투자 조종석</title>`, 서비스 워커 캐시 `stock-note-v21`.
 
 ## v5.0 — 벤토 그리드 조종석(Bento Cockpit) 전면 리디자인
 제미나이 v5.0 HTML을 v4.2.1 위에 반영했다(표시 레이어 리디자인, 시트 동기화·이중집계 방지·삭제 잠금·업종 키워드 분류 로직 그대로 유지).
@@ -80,8 +88,8 @@
 ```
 sh work/stock-note/deploy.sh      # main → gh-pages 배포 (gh api pages)
 python3 test/privacy_check.py     # 개인정보 0% 검사 (커밋 전 필수)
-python3 test/v4_smoke_check.py    # v5.0 구조·벤토 조종석·글로벌 기준 스위치·SVG 차트·메타인지 랩 렌즈·삭제 잠금·시뮬레이터 점검(Playwright, 익명 데모; --live 포함)
-python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제·v4.1.1 동기화/기준일/실측 보정·v5.0 메타인지 랩 렌즈)
+python3 test/v4_smoke_check.py    # v5.1 구조·벤토 조종석·글로벌 기준 스위치·SVG 차트·위험 스캔·연도별 진화/MDD·통합 마스터 테이블·메타인지 랩 렌즈·삭제 잠금·시뮬레이터 점검(Playwright, 익명 데모; --live 포함)
+python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs 목업, 14~16열·관리자 삭제·v4.1.1 동기화/기준일/실측 보정·v5.1 통합 마스터 테이블 검색)
 # test/sync_v32_check.py 등 v3.x 시험은 v3.2 화면 기준의 역사 기록입니다.
 ```
 - git `user.name` / `user.email` 은 `wjoehasa-eng` / `wjoehasa-eng@users.noreply.github.com` (noreply).
@@ -95,3 +103,4 @@ python3 test/v4_sync_check.py     # 시트 동기화 시험(Playwright + Code.gs
 - **v4.2.0** 메타인지 거울 4서브탭 + 12대 심층 인사이트(자동 투자 헌법·벤치마크·금융소득종합과세·Buy&Hold·교체매매·정찰병·처분효과·하우스머니·물타기/불타기·히트맵·파레토·업종 지도·자금 체류 효율) · 범위 배지(상세 35종목 FIFO vs 전체 320종목) · 스팩 제외 토글 · 업종 키워드 분류(실제 종목명 하드코딩 제거) · `stock-note-v18`
 - **v4.2.1** 메타인지 거울 무채색 고대비 · 1결론 1시각화 리디자인(m-card · vbars · split-bar · m-strip · m-list) · [ⓘ 기준] → `분석 기준 안내` 시트 · 쏠림도 카드 정리 · `stock-note-v19`
 - **v5.0** 벤토 그리드 조종석(Bento Cockpit) 전면 리디자인 · 상단 글로벌 `앱 표시 / 실측 보정` 스위치 · SVG 폭포수·레이더·산점도·도넛·비교바 차트 · 메타인지 랩 3렌즈(드릴다운 모달) · 매매·배당 2열 워크스페이스 · `APP_VERSION 5.0.0` · `stock-note-v20`
+- **v5.1** 현재 보유 종목 위험도 스캔(`.risk-list`/`.risk-row`) · 연도별 실력 진화 표(`.evo-tbl`) & 5년 MDD 언더워터 차트(`svgUnderwaterChart`) · 전 종목 통합 마스터 테이블(`.mt-tbl` — 현역/졸업·검색·정렬·더 보기) · 업종별 손익 2열 그리드 · `APP_VERSION 5.1.0` · `stock-note-v21`
