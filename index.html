@@ -1,6 +1,8 @@
 <!doctype html>
 <!--
-  주식노트 (stock-note) v4.2.0 — 12대 심층 인사이트 엔진(메타인지 거울 4서브탭) + 뇌동매매 방지 매매기록·복기 + 삭제 잠금(관리자 모드) + 5년 투자 거울(성적표/메타인지/시뮬레이터)
+  주식노트 (stock-note) v4.2.1 — 메타인지 거울 무채색 고대비 · 1결론 1시각화 리디자인 + 12대 심층 인사이트 엔진(메타인지 거울 4서브탭) + 뇌동매매 방지 매매기록·복기 + 삭제 잠금(관리자 모드) + 5년 투자 거울(성적표/메타인지/시뮬레이터)
+  · v4.2.1: 탭 3(메타인지 거울)을 무채색 고대비 카드(m-card)로 정리 — 카드마다 1결론(큰 숫자+한줄) → 1시각화(vbars·split-bar) → 미니 스트립(m-strip)·리스트(m-list) 순.
+    분석 범위 설명은 상단 [ⓘ 기준] 버튼 → '분석 기준 안내' 시트로 이동(범위 배지·스팩 토글은 유지, 쏠림도 TOP 10 카드는 실현손익 목록으로 대체).
   · v3.2 / Code.gs v1.6.0 100% 하위 호환
     - 구글 시트 형식 그대로: 매매기록(16열: 확신도·자가점검·규율점수 포함)·배당공시(9열)·고수매칭(9열, 화면에는 숨김)·자산추이·설정·시세
     - localStorage('stocknote.data.v1', 'stocknote.url', 'stocknote.theme', 'stocknote.demo', 'stocknote.backup') 유지
@@ -22,7 +24,7 @@
 <meta name="theme-color" content="#E9EEF4">
 <meta name="description" content="매매 기록·배당·5년 투자 거울(성적표·메타인지·시뮬레이터)을 한곳에. 기록은 이 기기와 내 구글 시트에만 저장됩니다.">
 <meta name="robots" content="noindex, nofollow">
-<title>주식노트 v4.2.0</title>
+<title>주식노트 v4.2.1</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -575,88 +577,146 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 
-/* ============ v4.2 12대 심층 인사이트 모듈 ============ */
-.mirror-sub{margin-bottom:14px}
+/* ============ v4.2.1 메타인지 거울 — 무채색 고대비 · 1결론 1시각화 리디자인 ============ */
+/* (v4.2 12대 심층 인사이트 모듈을 이 스타일 세트로 대체) */
+.mirror-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.mirror-sub{margin-bottom:0}
 .mirror-sub button{font-size:13.5px;padding:9px 6px;min-width:0}
-.mirror-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.scope-note{font-size:12.5px;font-weight:600;color:var(--ink2);line-height:1.5;margin:-2px 2px 10px}
-.section-head{flex-wrap:wrap}
-.section-head .badge{white-space:normal;text-align:right;line-height:1.3;max-width:100%}
-.card-title{min-width:0}
-.toggle-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:11px;background:var(--card);border:1px solid var(--card-line);font-size:13px;font-weight:700;color:var(--ink2);box-shadow:0 1px 2px rgba(15,23,42,.04)}
-.toggle-chip.on{background:var(--blue-weak);border-color:var(--blue-line);color:var(--blue-deep)}
+.mirror-tools{display:flex;align-items:center;gap:6px;flex:none}
+.toggle-chip{display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border-radius:11px;background:var(--card);border:1px solid var(--card-line);font-size:12.5px;font-weight:700;color:var(--ink2);box-shadow:0 1px 2px rgba(15,23,42,.04);white-space:nowrap}
+.toggle-chip.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.info-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:33px;padding:0 10px;border-radius:10px;background:var(--card);border:1px solid var(--card-line);font-size:12.5px;font-weight:700;color:var(--ink2);white-space:nowrap}
+.info-btn:hover{background:var(--sub);color:var(--ink)}
 
-.ins-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.ins-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
-.ins-box{background:var(--sub);border:1px solid var(--sub-line);border-radius:15px;padding:13px 12px;min-width:0}
-.ins-box.good{background:var(--green-weak);border-color:var(--green-line)}
-.ins-box.bad{background:var(--red-weak);border-color:var(--red-line)}
-.ins-box.warn{background:var(--amber-weak);border-color:var(--amber-line)}
-.ins-box.blue{background:var(--blue-weak);border-color:var(--blue-line)}
-.ins-k{font-size:12.5px;font-weight:700;color:var(--ink2)}
-.ins-v{font-size:20px;font-weight:800;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums;line-height:1.2;word-break:keep-all;overflow-wrap:anywhere}
-.ins-s{font-size:12.5px;font-weight:600;color:var(--ink2);margin-top:4px;line-height:1.45}
+/* 카드 공통 위계: 제목 → 1결론(큰 숫자+한줄) → 1시각화(막대) → 미니 리스트 */
+.m-card{background:var(--card);border:1px solid var(--card-line);border-radius:20px;box-shadow:var(--card-shadow);padding:20px 18px;margin-bottom:14px}
+.m-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.m-title{font-size:15.5px;font-weight:800;letter-spacing:-.015em;color:var(--ink)}
+.m-tag{font-size:12px;font-weight:700;color:var(--ink2);background:var(--sub);padding:3px 8px;border-radius:7px;white-space:nowrap}
+.m-verdict{margin-bottom:16px}
+.m-big{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--ink)}
+.m-big small{font-size:15px;font-weight:700;color:var(--ink2);margin-left:4px;letter-spacing:0}
+.m-lead{font-size:13.5px;font-weight:600;color:var(--ink2);margin-top:5px;line-height:1.45}
+.m-lead b{color:var(--ink);font-weight:800}
 
-/* 히트맵 (보유기간 x 베팅크기) */
-.hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px;max-width:100%}
+/* 3열 미니 지표 스트립 (배경색 남발 제거 — 깔끔한 연회색 1개 컨테이너 + 세로 구분선) */
+.m-strip{display:grid;grid-template-columns:repeat(3,1fr);background:var(--sub);border-radius:14px;padding:12px 6px;margin-top:14px}
+.m-strip.two{grid-template-columns:repeat(2,1fr)}
+.m-strip.four{grid-template-columns:repeat(4,1fr)}
+.m-stat{padding:0 10px;border-left:1px solid var(--sub-line);min-width:0}
+.m-stat:first-child{border-left:0}
+.m-stat .sk{font-size:12px;font-weight:700;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-stat .sv{font-size:16px;font-weight:800;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m-stat .ss{font-size:11.5px;font-weight:600;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums}
+
+/* 수평 비교 막대 (1시각화 핵심 컴포넌트) */
+.vbars{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.vbar-row{display:flex;flex-direction:column;gap:5px}
+.vbar-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.vbar-lbl{font-size:13.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:6px;min-width:0}
+.vbar-lbl small{font-size:12px;font-weight:600;color:var(--ink2)}
+.vbar-val{font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vbar-track{position:relative;height:10px;border-radius:6px;background:var(--sub);overflow:hidden}
+.vbar-fill{height:100%;border-radius:6px;background:var(--ink2)}
+.vbar-fill.up{background:var(--red)}
+.vbar-fill.down{background:var(--blue)}
+.vbar-fill.green{background:var(--green)}
+.vbar-fill.muted{background:#B0BAC8}
+.vbar-div{position:relative;height:10px;border-radius:6px;background:var(--sub);overflow:hidden}
+.vbar-div .mid{position:absolute;left:50%;top:0;bottom:0;width:1.5px;background:var(--sub-line);z-index:1}
+.vbar-div i{position:absolute;top:0;height:100%;border-radius:4px}
+.vbar-div i.pos{left:50%;background:var(--red)}
+.vbar-div i.neg{right:50%;background:var(--blue)}
+
+/* 분할 비율 바 (방어 vs 기회비용 등) */
+.split-bar{display:flex;height:12px;border-radius:7px;overflow:hidden;background:var(--sub);gap:2px;margin-top:6px}
+.split-bar .sb-a{background:var(--green);height:100%}
+.split-bar .sb-b{background:#C5CEDB;height:100%}
+.split-leg{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:var(--ink2);margin-top:6px;font-variant-numeric:tabular-nums}
+
+/* 깔끔한 구분선 리스트 (박스 중첩 제거) */
+.m-list{margin-top:14px;border-top:1px solid var(--sub-line)}
+.m-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid var(--sub-line)}
+.m-item:last-child{border-bottom:0;padding-bottom:2px}
+.m-item-l{min-width:0;flex:1}
+.m-item-t{font-size:14px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.m-item-s{font-size:12.5px;font-weight:600;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.4}
+.m-item-r{font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.m-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:var(--ink2)}
+.m-dot.good{background:var(--green)}
+.m-dot.warn{background:#E0A526}
+.m-dot.bad{background:var(--blue)}
+.m-dot.up{background:var(--red)}
+
+/* 자동 투자 헌법 — 무채색 카드 + 3px 좌측 악센트 바 */
+.m-rules{display:flex;flex-direction:column;gap:8px}
+.m-rule{padding:11px 13px;border-radius:12px;background:var(--sub);border-left:3.5px solid var(--ink2)}
+.m-rule.bad{border-left-color:var(--amber)}
+.m-rule.warn{border-left-color:#E0A526}
+.m-rule.good{border-left-color:var(--green)}
+.m-rule b{display:block;font-size:14px;font-weight:800;color:var(--ink)}
+.m-rule span{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-top:3px;line-height:1.45}
+
+/* 브리핑 4대 게이지 — 무채색 깔끔형 */
+.mg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
+.mg-item{background:var(--sub);border-radius:14px;padding:12px 11px;min-width:0}
+.mg-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.mg-lbl{font-size:12.5px;font-weight:800;color:var(--ink2)}
+.mg-st{font-size:11px;font-weight:800;color:var(--ink2)}
+.mg-st.good{color:var(--green-deep)}.mg-st.warn{color:var(--amber)}.mg-st.bad{color:var(--blue-deep)}
+.mg-num{font-size:23px;font-weight:800;letter-spacing:-.03em;margin-top:4px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.mg-num small{font-size:12px;font-weight:600;color:var(--ink2)}
+.mg-bar{height:6px;border-radius:4px;background:rgba(15,23,42,.08);overflow:hidden;margin-top:6px}
+[data-theme="dark"] .mg-bar{background:rgba(255,255,255,.12)}
+.mg-fill{height:100%;border-radius:4px}
+.mg-fill.good{background:var(--green)}.mg-fill.warn{background:#E0A526}.mg-fill.bad{background:var(--blue)}
+
+/* 히트맵 (보유기간 x 베팅크기) — 미니멀 톤 */
+.hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px;max-width:100%}
 .hm-table{width:100%;border-collapse:separate;border-spacing:5px;min-width:0;table-layout:fixed}
-.hm-table th{font-size:12px;font-weight:800;color:var(--ink2);padding:4px 2px;text-align:center;line-height:1.2;word-break:keep-all}
-.hm-table th.rowh{text-align:left;width:68px}
-.hm-cell{border-radius:12px;padding:8px 4px;text-align:center;background:var(--sub);border:1px solid var(--sub-line);vertical-align:middle;min-width:0}
-.hm-cell.pos-hi{background:var(--red-weak);border-color:var(--red-line)}
-.hm-cell.pos-lo{background:rgba(229,72,77,.07);border-color:var(--red-line)}
-.hm-cell.neg-hi{background:var(--blue-weak);border-color:var(--blue-line)}
-.hm-cell.neg-lo{background:rgba(49,130,246,.07);border-color:var(--blue-line)}
-.hm-cell.empty-c{opacity:.5}
-.hm-pnl{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:normal;word-break:keep-all;line-height:1.25}
-.hm-meta{font-size:11px;font-weight:600;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.25}
+.hm-table th{font-size:12px;font-weight:700;color:var(--ink2);padding:4px 2px;text-align:center}
+.hm-table th.rowh{text-align:left;width:66px}
+.hm-cell{border-radius:11px;padding:9px 4px;text-align:center;background:var(--sub);vertical-align:middle}
+.hm-cell.pos-hi{background:rgba(229,72,77,.14)}
+.hm-cell.pos-lo{background:rgba(229,72,77,.06)}
+.hm-cell.neg-hi{background:rgba(49,130,246,.14)}
+.hm-cell.neg-lo{background:rgba(49,130,246,.06)}
+.hm-cell.empty-c{opacity:.45}
+.hm-pnl{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.hm-meta{font-size:11px;font-weight:600;color:var(--ink2);margin-top:2px;font-variant-numeric:tabular-nums}
 
-/* 업종 테이블 */
-.sec-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 12px;background:var(--sub);border:1px solid var(--sub-line);border-radius:13px;margin-top:8px}
-.sec-row:first-child{margin-top:0}
-.sec-name{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap;word-break:keep-all}
-.sec-sub{font-size:12.5px;color:var(--ink2);font-weight:600;margin-top:2px;line-height:1.45;word-break:keep-all}
-.sec-pnl{font-size:15px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 세금 게이지 */
+.tax-bar{height:12px;background:var(--sub);border-radius:8px;overflow:hidden;margin-top:10px}
+.tax-fill{height:100%;border-radius:8px}
+.tax-fill.safe{background:var(--green)}.tax-fill.warn{background:#E0A526}.tax-fill.danger{background:var(--red)}
 
-/* 자동 투자 헌법 */
-.rule-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.rule-item{display:flex;align-items:flex-start;gap:10px;background:var(--sub);border:1px solid var(--sub-line);border-radius:14px;padding:12px 13px}
-.rule-item.warn{background:var(--amber-weak);border-color:var(--amber-line)}
-.rule-item.bad{background:var(--red-weak);border-color:var(--red-line)}
-.rule-item.good{background:var(--green-weak);border-color:var(--green-line)}
-.rule-ico{font-size:18px;line-height:1.2;flex:none}
-.rule-txt b{display:block;font-size:14px;font-weight:800;color:var(--ink)}
-.rule-txt span{display:block;font-size:13px;font-weight:600;color:var(--ink2);margin-top:2px;line-height:1.45}
+/* 업종 행 (좌우 손익 막대 내장) */
+.sec-item{padding:11px 2px;border-bottom:1px solid var(--sub-line)}
+.sec-item:last-child{border-bottom:0;padding-bottom:2px}
+.sec-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sec-name{font-size:14px;font-weight:800;color:var(--ink)}
+.sec-meta{font-size:12px;font-weight:600;color:var(--ink2);margin-left:6px}
+.sec-pnl{font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 
-/* 금융소득종합과세 게이지 */
-.tax-bar{height:14px;background:var(--sub);border:1px solid var(--sub-line);border-radius:9px;overflow:hidden;margin-top:10px}
-.tax-fill{height:100%;border-radius:9px;transition:width .3s}
-.tax-fill.safe{background:var(--green)}
-.tax-fill.warn{background:#E0A526}
-.tax-fill.danger{background:var(--red)}
-
-/* 교체매매 · 정찰병 · Buy&Hold 리스트 */
-.case-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.case-row{background:var(--sub);border:1px solid var(--sub-line);border-radius:13px;padding:11px 12px}
-.case-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.case-title{font-size:14px;font-weight:800}
-.case-val{font-size:14.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
-.case-sub{font-size:12.5px;color:var(--ink2);font-weight:600;margin-top:4px;line-height:1.45;font-variant-numeric:tabular-nums}
-
+@media (max-width:720px){
+  .mg-grid{grid-template-columns:repeat(2,1fr)}
+}
 @media (max-width:560px){
-  .ins-grid3{grid-template-columns:1fr}
-  .ins-grid2{grid-template-columns:1fr}
-  .sec-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  .sec-name{font-size:13.5px}
-  .sec-pnl{font-size:14px}
-  .hm-table{border-spacing:4px}
-  .hm-table th.rowh{width:58px;font-size:11.5px}
-  .hm-pnl{font-size:11.5px}
-  .hm-meta{font-size:10.5px}
+  .m-card{padding:17px 14px;border-radius:18px}
+  .m-big{font-size:25px}
+  .m-strip{grid-template-columns:1fr;gap:10px;padding:12px 12px}
+  .m-strip.two{grid-template-columns:repeat(2,1fr);gap:0;padding:12px 4px}
+  .m-stat{border-left:0;border-top:1px solid var(--sub-line);padding:8px 0 0}
+  .m-stat:first-child{border-top:0;padding-top:0}
+  .m-strip.two .m-stat{border-top:0;border-left:1px solid var(--sub-line);padding:0 10px}
+  .m-strip.two .m-stat:first-child{border-left:0}
   .mirror-bar{align-items:stretch}
-  .mirror-sub{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;min-width:0 !important}
-  .mirror-sub button{font-size:13px;padding:9px 4px}
-  .toggle-chip{width:100%;justify-content:center}
+  .mirror-sub{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:100%;min-width:0!important}
+  .mirror-sub button{font-size:12.5px;padding:8px 2px}
+  .mirror-tools{width:100%}
+  .mirror-tools .toggle-chip{flex:1;justify-content:center}
+  .hm-table th.rowh{width:56px;font-size:11.5px}
+  .hm-pnl{font-size:11.5px}
 }
 
 /* ============ 반응형 ============ */
@@ -683,7 +743,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
   <div class="wrap tbinner">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16.2 9 11l3.4 3.2L20 6.4"/><path d="M15.6 6.4H20v4.4"/></svg></span>
-      <span>주식노트</span><span class="ver">v4.2.0</span>
+      <span>주식노트</span><span class="ver">v4.2.1</span>
     </div>
     <nav class="pilltabs" id="pillTabs" aria-label="화면 이동">
       <button data-view="score" class="on">성적표</button>
@@ -757,7 +817,7 @@ input[type="range"]{width:100%;margin:10px 0 2px;accent-color:var(--blue);height
 /* ========================================================== 0. 상수 · 유틸 */
 var LS = { data:'stocknote.data.v1', url:'stocknote.url', theme:'stocknote.theme' };
 var MIRROR_KEY = 'stocknote.mirror.v1';
-var APP_VERSION = '4.2.0';
+var APP_VERSION = '4.2.1';
 var SS_VIEW = 'stocknote.view';
 var TABS = ['score', 'records', 'mirror', 'sim'];
 /* v3.2 뇌동매매 방지 상수 복원 (고수매칭 아카이브 제외) */
@@ -2909,6 +2969,32 @@ function renderRealizedList(v){
   $('#rzCount').textContent = total + '종목 중 ' + Math.min(shown.length, total) + '개 표시';
   $('#rzMore').classList.toggle('hidden', shown.length >= total);
 }
+function openScopeSheet(dp){
+  var scp = dp.scope || {};
+  var html =
+    '<div class="m-rules">' +
+      '<div class="m-rule"><b>상세 ' + (scp.detailStocks || 0) + '종목 FIFO (매수·매도 ' + fmt(scp.detailTrades || 0) + '건)</b>' +
+        '<span>거래일·수량·단가가 모두 있는 종목을 선입선출(FIFO)로 계산합니다. 대상: 벤치마크 대결, Buy &amp; Hold, 교체매매, 정찰병 채점표, 처분효과·기대값, 하우스머니·복수매매, 물타기·불타기, 보유기간×베팅크기 히트맵, 자금 체류 효율.</span></div>' +
+      '<div class="m-rule"><b>전체 ' + (scp.realizedStocks || 0) + '종목 + 보유 전용 ' + (scp.holdingOnlyStocks || 0) + '종목</b>' +
+        '<span>도미노 실현손익 전체 목록에 현재 보유만 있는 종목을 합산해 ' + (scp.totalStocks || 0) + '종목을 집계합니다. 대상: 파레토 의존도, 업종 지도, 실현손익 순위. 스팩 ' + (scp.spacCount || 0) + '종목은 상단 토글로 제외/포함할 수 있습니다.</span></div>' +
+      '<div class="m-rule"><b>업종 분류 &amp; 벤치마크 기준</b>' +
+        '<span>업종은 종목명 키워드로 자동 분류하며 시트의 종목섹터 설정이 있으면 우선 적용합니다. 벤치마크는 실제 매수·매도 순투입 날짜와 금액 그대로 연 3.5%(예금)와 연 8.0%(지수) 복리를 적용한 근사치입니다.</span></div>' +
+    '</div>' +
+    '<div class="sheet-actions"><button class="btn primary block" id="btnScopeClose" type="button">확인</button></div>';
+  openSheet('분석 기준 안내', html);
+  $('#btnScopeClose').onclick = closeSheet;
+}
+
+function divBarHTML(val, maxAbs){
+  var w = maxAbs > 0 ? Math.min(50, Math.max(2, Math.abs(val) / maxAbs * 50)) : 0;
+  var sideCls = val >= 0 ? 'pos' : 'neg';
+  return '<div class="vbar-div"><span class="mid"></span>' + (Math.abs(val) > 0.001 ? '<i class="' + sideCls + '" style="width:' + w.toFixed(1) + '%"></i>' : '') + '</div>';
+}
+function propBarHTML(val, maxVal, colorCls){
+  var w = maxVal > 0 ? clamp(val / maxVal * 100, 0, 100) : 0;
+  return '<div class="vbar-track"><div class="vbar-fill ' + (colorCls || '') + '" style="width:' + Math.max(val > 0 ? 3 : 0, w).toFixed(1) + '%"></div></div>';
+}
+
 function renderMirror(v){
   var root = $('#mirrorRoot');
   var pat = v.patterns, dp = v.deep || analyzeDeepInsights(v);
@@ -2916,80 +3002,79 @@ function renderMirror(v){
   var br = v.briefing, isAdj = state.scoreMode === 'adjusted';
   var sub = state.mirrorSub || 'summary';
   var scp = dp.scope || {};
-  var dN = scp.detailStocks || 0, dT = scp.detailTrades || 0, tN = scp.totalStocks || 0, fN = scp.filteredStocks || 0;
-  var rN = scp.realizedStocks || tN, hN = scp.holdingOnlyStocks || 0;
-  var detailBadge = '상세 ' + dN + '종목 FIFO';
-  var totalBadge = '전체 ' + rN + '종목';
-  var totalPlus = totalBadge + (hN ? ' + 보유만 있는 ' + hN + '종목' : '');
-  var scopeLine = '<div class="scope-note">분석 범위 — <b>' + detailBadge + '</b>(매수·매도 ' + fmt(dT) + '건)는 상세 거래내역이 있는 종목만, <b>' + totalBadge + '</b>은 실현손익 목록 기준입니다. 업종·파레토는 여기에 현재 보유만 있는 ' + hN + '종목을 더해 <b>' + tN + '종목</b>' + (state.hideSpac ? '(스팩 ' + scp.spacCount + '종목 제외 → ' + fN + '종목)' : '(스팩 포함)') + '을 집계합니다.</div>';
 
   var subBar =
     '<div class="mirror-bar">' +
-      '<div class="seg mirror-sub" id="mirrorSubSeg" style="flex:1;min-width:260px;margin-bottom:0">' +
+      '<div class="seg mirror-sub" id="mirrorSubSeg" style="flex:1;min-width:250px">' +
         '<button type="button" data-sub="summary" class="' + (sub === 'summary' ? 'on' : '') + '">종합·헌법</button>' +
         '<button type="button" data-sub="alpha" class="' + (sub === 'alpha' ? 'on' : '') + '">손가락 검증</button>' +
         '<button type="button" data-sub="behavior" class="' + (sub === 'behavior' ? 'on' : '') + '">행동·심리</button>' +
         '<button type="button" data-sub="capital" class="' + (sub === 'capital' ? 'on' : '') + '">자본·업종</button>' +
       '</div>' +
-      '<button type="button" class="toggle-chip ' + (state.hideSpac ? 'on' : '') + '" id="btnSpacToggle">' + (state.hideSpac ? '✓ 스팩 제외(' + scp.spacCount + ')' : '스팩 포함(' + scp.spacCount + ')') + '</button>' +
+      '<div class="mirror-tools">' +
+        '<button type="button" class="toggle-chip ' + (state.hideSpac ? 'on' : '') + '" id="btnSpacToggle">' + (state.hideSpac ? '스팩 제외 · ' + scp.spacCount : '스팩 포함') + '</button>' +
+        '<button type="button" class="info-btn" id="btnScopeInfo" aria-label="분석 기준 안내">ⓘ 기준</button>' +
+      '</div>' +
     '</div>';
 
   var bodyHTML = '';
 
   /* ===================== SUB 1: 종합 · 헌법 · 벤치마크 · 세금 ===================== */
   if (sub === 'summary'){
+    /* 1) 종합 건강도 4게이지 (무채색 깔끔형) */
     var briefHTML =
-      '<section class="card brief">' +
-        '<div class="section-head"><div class="card-title">🧭 종합 투자 메타인지 브리핑</div><span class="badge">5년 기록 종합</span></div>' +
-        '<div class="bchips">' + br.badges.map(function(b){ return '<span class="bchip">' + esc(b) + '</span>'; }).join('') + '</div>' +
-        '<div class="ggrid">' + br.gauges.map(function(g){
-          return '<div class="gcard ' + g.state.k + '"><div class="ghead"><span class="glabel">' + g.label + '</span><span class="gstate ' + g.state.k + '">' + g.state.t + '</span></div>' +
-            '<div class="gscore">' + g.score + '<small>/100</small></div><div class="gbar"><div class="gfill ' + g.state.k + '" style="width:' + g.score + '%"></div></div>' +
-            '<div class="gbasis">' + esc(g.basis) + '</div></div>';
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">투자 건강도 요약</div><span class="m-tag">5년 종합</span></div>' +
+        '<div class="mg-grid">' + br.gauges.map(function(g){
+          return '<div class="mg-item"><div class="mg-top"><span class="mg-lbl">' + g.label + '</span><span class="mg-st ' + g.state.k + '">' + g.state.t + '</span></div>' +
+            '<div class="mg-num">' + g.score + '<small>/100</small></div>' +
+            '<div class="mg-bar"><div class="mg-fill ' + g.state.k + '" style="width:' + g.score + '%"></div></div></div>';
         }).join('') + '</div>' +
-        '<div class="cmp2">' +
-          '<div class="cmpcol good"><div class="cmphead">✅ 잘한 판단</div>' + br.good.map(function(x){ return '<div class="cmpitem"><b>' + esc(x.t) + '</b><span>' + esc(x.s) + '</span></div>'; }).join('') + '</div>' +
-          '<div class="cmpcol bad"><div class="cmphead">⚠️ 아픈 패턴</div>' + br.bad.map(function(x){ return '<div class="cmpitem"><b>' + esc(x.t) + '</b><span>' + esc(x.s) + '</span></div>'; }).join('') + '</div>' +
+        '<div class="m-list">' +
+          br.good.slice(0, 2).map(function(x){ return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot good"></span>' + esc(x.t) + '</div><div class="m-item-s">' + esc(x.s) + '</div></div></div>'; }).join('') +
+          br.bad.slice(0, 2).map(function(x){ return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot warn"></span>' + esc(x.t) + '</div><div class="m-item-s">' + esc(x.s) + '</div></div></div>'; }).join('') +
         '</div>' +
       '</section>';
 
-    /* ⑫ 나만의 자동 투자 헌법 */
+    /* 2) 나만의 자동 투자 헌법 */
     var rulesHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">📜 5년 데이터 기반 나만의 자동 투자 헌법</div><span class="badge badge-adj">입력 시 자동 브레이크 연동</span></div>' +
-        '<div class="rule-list">' + dp.rules.map(function(r){
-          return '<div class="rule-item ' + r.level + '"><div class="rule-ico">' + r.ico + '</div><div class="rule-txt"><b>' + esc(r.title) + '</b><span>' + esc(r.desc) + '</span></div></div>';
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">5년 데이터 기반 투자 헌법</div><span class="m-tag">매매 입력 시 자동 경보</span></div>' +
+        '<div class="m-rules">' + dp.rules.map(function(r){
+          return '<div class="m-rule ' + r.level + '"><b>' + esc(r.title) + '</b><span>' + esc(r.desc) + '</span></div>';
         }).join('') + '</div>' +
       '</section>';
 
-    /* ⑪ 동일 현금흐름 벤치마크 대결 & 총 마찰비용 */
+    /* 3) 동일 현금흐름 벤치마크 대결 (1결론 + 3단 비교 바 + 마찰비용 스트립) */
     var bm = dp.bench;
+    var bmMax = Math.max(Math.abs(bm.actual), Math.abs(bm.deposit), Math.abs(bm.index), 1);
+    var bmVerdict = bm.alphaIdx >= 0
+      ? ('지수(연 8%)보다 <b>' + kor(bm.alphaIdx, { sign:true }) + '원</b> 앞섰어요')
+      : (bm.alphaDep >= 0 ? ('예금은 이겼지만 지수보다 <b>' + kor(bm.alphaIdx, { sign:true }) + '원</b> 부족해요') : ('예금(연 3.5%)보다 <b>' + kor(bm.alphaDep, { sign:true }) + '원</b> 낮아요'));
     var benchHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">⚖️ 동일 현금흐름 벤치마크 대결 &amp; 총 마찰비용</div><span class="badge">' + detailBadge + ' · ' + (isAdj ? '실측 보정 기준' : '도미노 표시 기준') + '</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box blue"><div class="ins-k">내 5년 누적 순수익</div><div class="ins-v ' + cls(bm.actual) + '">' + kor(bm.actual, { sign:true }) + '원</div><div class="ins-s">실현 + 평가 + 배당</div></div>' +
-          '<div class="ins-box"><div class="ins-k">예금(연 3.5%)에 넣었다면</div><div class="ins-v">' + kor(bm.deposit, { sign:true }) + '원</div><div class="ins-s">예금 대비 알파 <b class="' + cls(bm.alphaDep) + '">' + kor(bm.alphaDep, { sign:true }) + '원</b></div></div>' +
-          '<div class="ins-box"><div class="ins-k">지수(연 8.0%)에 넣었다면</div><div class="ins-v">' + kor(bm.index, { sign:true }) + '원</div><div class="ins-s">지수 대비 알파 <b class="' + cls(bm.alphaIdx) + '">' + kor(bm.alphaIdx, { sign:true }) + '원</b></div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">벤치마크 대결 &amp; 마찰비용</div><span class="m-tag">' + (isAdj ? '실측 보정' : '앱 표시') + '</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(bm.alphaIdx) + '">' + kor(bm.alphaIdx, { sign:true }) + '<small>원 (지수 대비)</small></div><div class="m-lead">' + bmVerdict + '</div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">내 5년 순수익</span><span class="vbar-val ' + cls(bm.actual) + '">' + kor(bm.actual, { sign:true }) + '원</span></div>' + divBarHTML(bm.actual, bmMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">예금 (연 3.5%)</span><span class="vbar-val">' + kor(bm.deposit, { sign:true }) + '원</span></div>' + divBarHTML(bm.deposit, bmMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">지수 (연 8.0%)</span><span class="vbar-val">' + kor(bm.index, { sign:true }) + '원</span></div>' + divBarHTML(bm.index, bmMax) + '</div>' +
         '</div>' +
-        '<div class="ins-grid3" style="margin-top:8px">' +
-          '<div class="ins-box warn"><div class="ins-k">5년 추정 매매 제비용</div><div class="ins-v">' + kor(bm.frictionFee) + '원</div><div class="ins-s">최근 2년 회전 비용</div></div>' +
-          '<div class="ins-box warn"><div class="ins-k">배당 원천징수 세액</div><div class="ins-v">' + kor(bm.frictionDivTax) + '원</div><div class="ins-s">세전 − 세후 누적</div></div>' +
-          '<div class="ins-box warn"><div class="ins-k">도미노 착시 거품(실측)</div><div class="ins-v">' + kor(bm.frictionDominoGap) + '원</div><div class="ins-s">나무증권 대조 확인분</div></div>' +
+        '<div class="m-strip">' +
+          '<div class="m-stat"><div class="sk">추정 매매 제비용</div><div class="sv">' + kor(bm.frictionFee) + '원</div></div>' +
+          '<div class="m-stat"><div class="sk">배당 원천징수세</div><div class="sv">' + kor(bm.frictionDivTax) + '원</div></div>' +
+          '<div class="m-stat"><div class="sk">도미노 착시 거품</div><div class="sv">' + kor(bm.frictionDominoGap) + '원</div></div>' +
         '</div>' +
-        '<div class="card-note">내가 매수·매도로 실제 투입·회수한 날짜와 금액 그대로 연 3.5% 예금과 연 8.0% 지수에 복리 투자했을 때의 기대 수익과 비교합니다. (' + detailBadge + ' · 매수·매도 ' + fmt(dT) + '건 기준)</div>' +
       '</section>';
 
-    /* 금융소득종합과세 2,000만 원 게이지 */
+    /* 4) 금융소득종합과세 게이지 */
     var tx = dp.tax;
     var txCls = tx.usedPct >= 85 ? 'danger' : (tx.usedPct >= 60 ? 'warn' : 'safe');
     var taxHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🧾 금융소득종합과세(연 2,000만) 한도 게이지</div><span class="badge">' + totalBadge + ' 배당 · ' + tx.year + '년 세전</span></div>' +
-        '<div class="ins-grid2">' +
-          '<div class="ins-box ' + (txCls === 'danger' ? 'bad' : (txCls === 'warn' ? 'warn' : 'good')) + '"><div class="ins-k">' + tx.year + '년 누적 세전 배당</div><div class="ins-v">' + kor(tx.gross) + '원</div><div class="ins-s">세후 실수령 ' + kor(tx.net) + '원 · 한도의 <b>' + tx.usedPct.toFixed(1) + '%</b></div></div>' +
-          '<div class="ins-box"><div class="ins-k">2,000만 원까지 잔여 한도</div><div class="ins-v green">' + kor(tx.remain) + '원</div><div class="ins-s">예적금 이자소득과 합산 관리 필요</div></div>' +
-        '</div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">금융소득종합과세 한도</div><span class="m-tag">' + tx.year + '년 세전 기준</span></div>' +
+        '<div class="m-verdict" style="margin-bottom:10px"><div class="m-big">' + kor(tx.gross) + '<small>원 / 2,000만 (' + tx.usedPct.toFixed(1) + '%)</small></div>' +
+          '<div class="m-lead">잔여 한도 <b class="green">' + kor(tx.remain) + '원</b> · 세후 수령 ' + kor(tx.net) + '원</div></div>' +
         '<div class="tax-bar"><div class="tax-fill ' + txCls + '" style="width:' + tx.usedPct.toFixed(1) + '%"></div></div>' +
       '</section>';
 
@@ -2998,141 +3083,144 @@ function renderMirror(v){
 
   /* ===================== SUB 2: 손가락 검증 (Buy&Hold · 교체매매 · 정찰병) ===================== */
   else if (sub === 'alpha'){
-    /* ① 가만히 뒀더라면 (Buy & Hold vs Active) */
+    /* 1) 가만히 뒀더라면 */
     var bh = dp.bh;
+    var bhMax = Math.max(Math.abs(bh.sumBh), Math.abs(bh.sumAct), 1);
     var bhHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🖐️ "가만히 뒀더라면" Buy &amp; Hold 대결</div><span class="badge">' + detailBadge + ' · 매도 이력 ' + bh.cases.length + '종목</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box"><div class="ins-k">1차 매집 그대로 보유 시</div><div class="ins-v ' + cls(bh.sumBh) + '">' + kor(bh.sumBh, { sign:true }) + '원</div><div class="ins-s">최초 30일 매집분 × 현재가</div></div>' +
-          '<div class="ins-box"><div class="ins-k">실제 적극 매매 결과</div><div class="ins-v ' + cls(bh.sumAct) + '">' + kor(bh.sumAct, { sign:true }) + '원</div><div class="ins-s">실현 + 현재 평가 합산</div></div>' +
-          '<div class="ins-box ' + (bh.netAlpha >= 0 ? 'good' : 'bad') + '"><div class="ins-k">손가락 순가치 (Active 알파)</div><div class="ins-v ' + cls(bh.netAlpha) + '">' + kor(bh.netAlpha, { sign:true }) + '원</div><div class="ins-s">적극 매매 승리 ' + bh.winActive + '/' + bh.cases.length + '종목</div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">"가만히 뒀더라면" 대결</div><span class="m-tag">매도 이력 ' + bh.cases.length + '종목</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(bh.netAlpha) + '">' + kor(bh.netAlpha, { sign:true }) + '<small>원 (손가락 순가치)</small></div>' +
+          '<div class="m-lead">' + (bh.netAlpha >= 0 ? '적극 매매가 1차 매집 보유보다 유리했어요' : '가만히 들고 있었을 때보다 수익이 줄었어요') + ' · 승리 <b>' + bh.winActive + '/' + bh.cases.length + '종목</b></div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">실제 적극 매매</span><span class="vbar-val ' + cls(bh.sumAct) + '">' + kor(bh.sumAct, { sign:true }) + '원</span></div>' + divBarHTML(bh.sumAct, bhMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">1차 매집 그대로 보유</span><span class="vbar-val ' + cls(bh.sumBh) + '">' + kor(bh.sumBh, { sign:true }) + '원</span></div>' + divBarHTML(bh.sumBh, bhMax) + '</div>' +
         '</div>' +
-        '<div class="case-list">' +
-          bh.topActive.map(function(x){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">✅ 매매로 더 번 종목 · ' + esc(x.name) + '</span><span class="case-val up">' + kor(x.alpha, { sign:true }) + '원</span></div>' +
-              '<div class="case-sub">1차 매집 보유 시 ' + kor(x.bhPnl, { sign:true }) + '원(' + pctS(x.bhRet, 1) + ') → 실제 매매 ' + kor(x.actPnl, { sign:true }) + '원 (매도 ' + x.sells + '건)</div></div>';
+        '<div class="m-list">' +
+          bh.topActive.slice(0, 2).map(function(x){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot up"></span>' + esc(x.name) + ' <span class="m-tag">매매 승리</span></div>' +
+              '<div class="m-item-s">보유 시 ' + kor(x.bhPnl, { sign:true }) + ' → 실제 ' + kor(x.actPnl, { sign:true }) + '</div></div><div class="m-item-r up">' + kor(x.alpha, { sign:true }) + '</div></div>';
           }).join('') +
-          bh.topHold.filter(function(x){ return x.alpha < 0; }).map(function(x){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">⚠️ 가만히 둘 걸 · ' + esc(x.name) + '</span><span class="case-val down">' + kor(x.alpha, { sign:true }) + '원</span></div>' +
-              '<div class="case-sub">1차 매집 보유 시 ' + kor(x.bhPnl, { sign:true }) + '원(' + pctS(x.bhRet, 1) + ') → 실제 매매 ' + kor(x.actPnl, { sign:true }) + '원</div></div>';
+          bh.topHold.filter(function(x){ return x.alpha < 0; }).slice(0, 2).map(function(x){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot bad"></span>' + esc(x.name) + ' <span class="m-tag">보유 우세</span></div>' +
+              '<div class="m-item-s">보유 시 ' + kor(x.bhPnl, { sign:true }) + ' → 실제 ' + kor(x.actPnl, { sign:true }) + '</div></div><div class="m-item-r down">' + kor(x.alpha, { sign:true }) + '</div></div>';
           }).join('') +
         '</div>' +
       '</section>';
 
-    /* ② 교체매매(자본 재배치) 순알파 */
+    /* 2) 교체매매 순알파 */
     var sw = dp.sw;
+    var swRate = sw.lossTotal ? Math.round(sw.lossGoodCnt / sw.lossTotal * 100) : 0;
     var swHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🔄 교체매매(자본 재배치) 순알파</div><span class="badge">' + detailBadge + ' · 갈아타기 ' + sw.pairs.length + '쌍</span></div>' +
-        '<div class="ins-grid2">' +
-          '<div class="ins-box ' + (sw.netAlpha >= 0 ? 'good' : 'bad') + '"><div class="ins-k">교체매매 누적 순알파</div><div class="ins-v ' + cls(sw.netAlpha) + '">' + kor(sw.netAlpha, { sign:true }) + '원</div><div class="ins-s">갈아타기 성공 ' + sw.goodCnt + '/' + sw.pairs.length + '건</div></div>' +
-          '<div class="ins-box blue"><div class="ins-k">손절 후 갈아타기 성공률</div><div class="ins-v">' + (sw.lossTotal ? Math.round(sw.lossGoodCnt / sw.lossTotal * 100) : 0) + '%</div><div class="ins-s">손절 교체 ' + sw.lossGoodCnt + '/' + sw.lossTotal + '건이 기존 보유보다 우수</div></div>' +
-        '</div>' +
-        '<div class="case-list">' +
-          (sw.best.length ? sw.best.map(function(p){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">' + (p.fromLoss ? '🔥 신의 한 수 손절 교체' : '✅ 성공 교체') + ' · ' + esc(p.fromStock) + ' → ' + esc(p.toStock) + '</span><span class="case-val up">' + kor(p.alpha, { sign:true }) + '원</span></div>' +
-              '<div class="case-sub">' + esc(p.fromDate) + '→' + esc(p.toDate) + ' · 이동자금 ' + kor(p.moved) + '원 · 기존 유지 시 ' + pctS(p.keepRet, 1) + ' vs 갈아탄 뒤 ' + pctS(p.switchRet, 1) + '</div></div>';
-          }).join('') : '<div class="empty">매도 후 30일 내 연결된 교체매매 쌍이 충분하지 않아요</div>') +
-          sw.worst.filter(function(p){ return p.alpha < 0; }).map(function(p){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">⚠️ 아쉬운 교체 · ' + esc(p.fromStock) + ' → ' + esc(p.toStock) + '</span><span class="case-val down">' + kor(p.alpha, { sign:true }) + '원</span></div>' +
-              '<div class="case-sub">' + esc(p.fromDate) + '→' + esc(p.toDate) + ' · 이동자금 ' + kor(p.moved) + '원 · 기존 유지 시 ' + pctS(p.keepRet, 1) + ' vs 갈아탄 뒤 ' + pctS(p.switchRet, 1) + '</div></div>';
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">교체매매(자본 재배치) 성과</div><span class="m-tag">30일 내 갈아타기 ' + sw.pairs.length + '쌍</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(sw.netAlpha) + '">' + kor(sw.netAlpha, { sign:true }) + '<small>원</small></div>' +
+          '<div class="m-lead">전체 갈아타기 성공 <b>' + sw.goodCnt + '/' + sw.pairs.length + '건</b> · 손절 후 교체 성공률 <b>' + swRate + '%</b></div></div>' +
+        (sw.lossTotal ? ('<div class="vbars"><div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">손절 후 교체 성공률 <small>(' + sw.lossGoodCnt + '/' + sw.lossTotal + '건)</small></span><span class="vbar-val green">' + swRate + '%</span></div>' + propBarHTML(swRate, 100, 'green') + '</div></div>') : '') +
+        '<div class="m-list">' +
+          (sw.best.length ? sw.best.slice(0, 2).map(function(p){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot good"></span>' + esc(p.fromStock) + ' → ' + esc(p.toStock) + (p.fromLoss ? ' <span class="m-tag">손절 교체</span>' : '') + '</div>' +
+              '<div class="m-item-s">' + esc(p.fromDate.slice(2)) + ' · 이동 ' + kor(p.moved) + ' · 유지 ' + pctS(p.keepRet, 0) + ' vs 교체 ' + pctS(p.switchRet, 0) + '</div></div><div class="m-item-r up">' + kor(p.alpha, { sign:true }) + '</div></div>';
+          }).join('') : '<div class="empty">연결된 교체매매 쌍이 충분하지 않아요</div>') +
+          sw.worst.filter(function(p){ return p.alpha < 0; }).slice(0, 2).map(function(p){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot bad"></span>' + esc(p.fromStock) + ' → ' + esc(p.toStock) + '</div>' +
+              '<div class="m-item-s">' + esc(p.fromDate.slice(2)) + ' · 이동 ' + kor(p.moved) + ' · 유지 ' + pctS(p.keepRet, 0) + ' vs 교체 ' + pctS(p.switchRet, 0) + '</div></div><div class="m-item-r down">' + kor(p.alpha, { sign:true }) + '</div></div>';
           }).join('') +
         '</div>' +
-        '<div class="card-note">종목 A를 매도한 뒤 30일 이내에 종목 B를 매수한 자금을 연결해, A를 그대로 뒀을 때 vs B로 갈아탔을 때의 차이를 계산합니다.</div>' +
       '</section>';
 
-    /* ③ 정찰병 1주 매도 타이밍 채점표 */
+    /* 3) 정찰병 1주 매도 타이밍 채점표 */
     var sc = dp.scout;
     var scNet = sc.defSum - sc.missSum;
+    var scTot = sc.defSum + sc.missSum;
+    var defW = scTot > 0 ? (sc.defSum / scTot * 100) : 50;
     var scoutHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🔭 정찰병(1~2주) 기반 매도 타이밍 채점표</div><span class="badge">' + detailBadge + ' · ' + sc.cases.length + '종목</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box good"><div class="ins-k">고점 매도 방어</div><div class="ins-v green">+' + kor(sc.defSum) + '원</div><div class="ins-s">판 뒤 하락 ' + sc.defCnt + '종목</div></div>' +
-          '<div class="ins-box warn"><div class="ins-k">조기 익절 기회비용</div><div class="ins-v down">−' + kor(sc.missSum) + '원</div><div class="ins-s">판 뒤 상승 ' + (sc.cases.length - sc.defCnt) + '종목</div></div>' +
-          '<div class="ins-box ' + (scNet >= 0 ? 'good' : 'bad') + '"><div class="ins-k">매도 타이밍 순점수</div><div class="ins-v ' + cls(scNet) + '">' + kor(scNet, { sign:true }) + '원</div><div class="ins-s">방어율 ' + (sc.cases.length ? Math.round(sc.defCnt / sc.cases.length * 100) : 0) + '%</div></div>' +
-        '</div>' +
-        '<div class="case-list">' +
-          (sc.best.length ? sc.best.filter(function(x){ return x.defendedWon > 0; }).map(function(x){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">✅ 잘 판 정찰병 · ' + esc(x.name) + '</span><span class="case-val green">+' + kor(x.defendedWon) + '원 방어</span></div>' +
-              '<div class="case-sub">평균 매도가 ' + won(x.avgSellPx) + ' → 현재가 ' + won(x.curPx) + ' (' + pctS(x.diffPct, 1) + ')</div></div>';
-          }).join('') : '') +
-          (sc.missed.length ? sc.missed.filter(function(x){ return x.defendedWon < 0; }).map(function(x){
-            return '<div class="case-row"><div class="case-top"><span class="case-title">⚡ 일찍 판 정찰병 · ' + esc(x.name) + '</span><span class="case-val down">−' + kor(Math.abs(x.defendedWon)) + '원 아쉬움</span></div>' +
-              '<div class="case-sub">평균 매도가 ' + won(x.avgSellPx) + ' → 현재가 ' + won(x.curPx) + ' (' + pctS(x.diffPct, 1) + ')</div></div>';
-          }).join('') : '') +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">정찰병(1~2주) 매도 타이밍</div><span class="m-tag">' + sc.cases.length + '종목</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(scNet) + '">' + kor(scNet, { sign:true }) + '<small>원 (순방어)</small></div>' +
+          '<div class="m-lead">본진 매도 후 하락 방어 <b>' + sc.defCnt + '/' + sc.cases.length + '종목</b> (' + (sc.cases.length ? Math.round(sc.defCnt / sc.cases.length * 100) : 0) + '%)</div></div>' +
+        '<div class="split-bar"><div class="sb-a" style="width:' + defW.toFixed(1) + '%"></div><div class="sb-b" style="width:' + (100 - defW).toFixed(1) + '%"></div></div>' +
+        '<div class="split-leg"><span class="green">고점 방어 +' + kor(sc.defSum) + '</span><span>조기 익절 −' + kor(sc.missSum) + '</span></div>' +
+        '<div class="m-list">' +
+          sc.best.filter(function(x){ return x.defendedWon > 0; }).slice(0, 2).map(function(x){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot good"></span>' + esc(x.name) + '</div>' +
+              '<div class="m-item-s">매도 ' + won(x.avgSellPx) + ' → 현재 ' + won(x.curPx) + ' (' + pctS(x.diffPct, 1) + ')</div></div><div class="m-item-r green">+' + kor(x.defendedWon) + '</div></div>';
+          }).join('') +
+          sc.missed.filter(function(x){ return x.defendedWon < 0; }).slice(0, 2).map(function(x){
+            return '<div class="m-item"><div class="m-item-l"><div class="m-item-t"><span class="m-dot bad"></span>' + esc(x.name) + '</div>' +
+              '<div class="m-item-s">매도 ' + won(x.avgSellPx) + ' → 현재 ' + won(x.curPx) + ' (' + pctS(x.diffPct, 1) + ')</div></div><div class="m-item-r down">−' + kor(Math.abs(x.defendedWon)) + '</div></div>';
+          }).join('') +
         '</div>' +
       '</section>';
 
     bodyHTML = bhHTML + swHTML + scoutHTML;
   }
 
-  /* ===================== SUB 3: 행동·심리 (처분효과 · 하우스머니 · 물타기/불타기 · 4대패턴) ===================== */
+  /* ===================== SUB 3: 행동·심리 (처분효과 · 하우스머니 · 물타기/불타기 · 기본패턴) ===================== */
   else if (sub === 'behavior'){
-    /* ④ 처분 효과 & 수학적 기대값 */
+    /* 1) 처분 효과 & 수학적 기대값 */
     var di = dp.disp;
+    var maxDays = Math.max(di.winAvgDays, di.loseAvgDays, 1);
     var dispHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🧠 처분 효과 &amp; 수학적 기대값</div><span class="badge">' + detailBadge + ' · 청산 ' + fmt(di.closedN) + '건</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box ' + (di.expectancyPct >= 0 ? 'good' : 'bad') + '"><div class="ins-k">1회 매매 기대값</div><div class="ins-v ' + cls(di.expectancyPct) + '">' + pctS(di.expectancyPct, 2) + '</div><div class="ins-s">승률 ' + di.winRate.toFixed(1) + '% · 손익비 ' + di.payoffRatio.toFixed(2) + '</div></div>' +
-          '<div class="ins-box"><div class="ins-k">평균 익절 vs 평균 손절</div><div class="ins-v"><span class="up">' + pctS(di.avgWinPct, 1) + '</span> / <span class="down">' + pctS(di.avgLossPct, 1) + '</span></div><div class="ins-s">이익은 짧고 손실은 길지 않은가</div></div>' +
-          '<div class="ins-box ' + (di.dispRatio > 1.5 ? 'warn' : 'good') + '"><div class="ins-k">보유일수 비율 (손실÷이익)</div><div class="ins-v">' + di.dispRatio.toFixed(1) + '배</div><div class="ins-s">익절 평균 ' + Math.round(di.winAvgDays) + '일 vs 손실/물림 ' + Math.round(di.loseAvgDays) + '일</div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">처분 효과 &amp; 매매 기대값</div><span class="m-tag">청산 ' + fmt(di.closedN) + '건</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(di.expectancyPct) + '">' + pctS(di.expectancyPct, 2) + '<small> / 1회 기대값</small></div>' +
+          '<div class="m-lead">손실·물림을 이익보다 <b>' + di.dispRatio.toFixed(1) + '배</b> 더 오래 들고 있어요</div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">익절 평균 보유기간</span><span class="vbar-val">' + Math.round(di.winAvgDays) + '일</span></div>' + propBarHTML(di.winAvgDays, maxDays, 'up') + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">손실·물림 평균 보유기간</span><span class="vbar-val">' + Math.round(di.loseAvgDays) + '일</span></div>' + propBarHTML(di.loseAvgDays, maxDays, 'down') + '</div>' +
+        '</div>' +
+        '<div class="m-strip">' +
+          '<div class="m-stat"><div class="sk">승률</div><div class="sv">' + di.winRate.toFixed(1) + '%</div></div>' +
+          '<div class="m-stat"><div class="sk">손익비</div><div class="sv">' + di.payoffRatio.toFixed(2) + '</div></div>' +
+          '<div class="m-stat"><div class="sk">평균 익절 / 손절</div><div class="sv"><span class="up">' + pctS(di.avgWinPct, 1) + '</span> / <span class="down">' + pctS(di.avgLossPct, 1) + '</span></div></div>' +
         '</div>' +
       '</section>';
 
-    /* ⑤ 하우스머니 틸트 & 복수매매 */
+    /* 2) 하우스머니 틸트 & 복수매매 */
     var tl = dp.tilt.data;
+    var tlMax = Math.max(Math.abs(tl.normal.avgRet), Math.abs(tl.house.avgRet), Math.abs(tl.revenge.avgRet), 1);
+    var tiltLead = tl.house.avgRet < tl.normal.avgRet
+      ? ('대박 익절 직후 30일 수익률(' + pctS(tl.house.avgRet, 1) + ')이 평소보다 <b>' + (tl.normal.avgRet - tl.house.avgRet).toFixed(1) + '%p</b> 낮아요')
+      : ('대박 익절 직후에도 평정심을 잘 유지했어요');
     var tiltHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🔥 대박 직후 하우스머니 &amp; 손절 직후 복수매매</div><span class="badge">' + detailBadge + ' · 대박 +' + kor(dp.tilt.bigWinThresh) + '원</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box"><div class="ins-k">평소 매수 (' + tl.normal.n + '건)</div><div class="ins-v ' + cls(tl.normal.avgRet) + '">' + pctS(tl.normal.avgRet, 1) + '</div><div class="ins-s">평균 베팅 ' + kor(tl.normal.avgBet) + '원 · 승률 ' + tl.normal.winRate.toFixed(0) + '%</div></div>' +
-          '<div class="ins-box ' + (tl.house.avgRet < tl.normal.avgRet ? 'bad' : 'good') + '"><div class="ins-k">대박 익절 후 30일 (' + tl.house.n + '건)</div><div class="ins-v ' + cls(tl.house.avgRet) + '">' + pctS(tl.house.avgRet, 1) + '</div><div class="ins-s">평균 베팅 ' + kor(tl.house.avgBet) + '원 · 승률 ' + tl.house.winRate.toFixed(0) + '%</div></div>' +
-          '<div class="ins-box ' + (tl.revenge.avgRet < tl.normal.avgRet ? 'warn' : 'good') + '"><div class="ins-k">손절 후 7일 복수매매 (' + tl.revenge.n + '건)</div><div class="ins-v ' + cls(tl.revenge.avgRet) + '">' + pctS(tl.revenge.avgRet, 1) + '</div><div class="ins-s">평균 베팅 ' + kor(tl.revenge.avgBet) + '원 · 승률 ' + tl.revenge.winRate.toFixed(0) + '%</div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">대박 직후 &amp; 손절 직후 멘탈</div><span class="m-tag">대박 +' + kor(dp.tilt.bigWinThresh) + '</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(tl.house.avgRet) + '">' + pctS(tl.house.avgRet, 1) + '<small> (대박 후 30일)</small></div><div class="m-lead">' + tiltLead + '</div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">평소 매수 <small>' + tl.normal.n + '건 · 평균 ' + kor(tl.normal.avgBet) + ' · 승률 ' + tl.normal.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(tl.normal.avgRet) + '">' + pctS(tl.normal.avgRet, 1) + '</span></div>' + divBarHTML(tl.normal.avgRet, tlMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">대박 익절 후 30일 <small>' + tl.house.n + '건 · 평균 ' + kor(tl.house.avgBet) + ' · 승률 ' + tl.house.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(tl.house.avgRet) + '">' + pctS(tl.house.avgRet, 1) + '</span></div>' + divBarHTML(tl.house.avgRet, tlMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">손절 후 7일 복수매매 <small>' + tl.revenge.n + '건 · 평균 ' + kor(tl.revenge.avgBet) + ' · 승률 ' + tl.revenge.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(tl.revenge.avgRet) + '">' + pctS(tl.revenge.avgRet, 1) + '</span></div>' + divBarHTML(tl.revenge.avgRet, tlMax) + '</div>' +
         '</div>' +
-        '<div class="card-note">큰 수익을 낸 직후(하우스머니 착시)와 손절 직후(본전 심리)에 베팅 크기가 커지거나 수익률이 꺾이는지 객관적으로 비교합니다.</div>' +
       '</section>';
 
-    /* ⑥ 물타기 vs 불타기 성적표 */
+    /* 3) 물타기 vs 불타기 */
     var av = dp.avgStyle;
+    var avMax = Math.max(Math.abs(av.new.retPct), Math.abs(av.down.retPct), Math.abs(av.up.retPct), 1);
+    var avWin = av.down.retPct >= av.up.retPct ? '물타기(평단↓)' : '불타기(평단↑)';
     var avgHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">💧 물타기 vs 🔥 불타기 성적표</div><span class="badge">' + detailBadge + ' · 추가 매수 방식</span></div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box"><div class="ins-k">신규 진입 (' + av.new.n + '건)</div><div class="ins-v ' + cls(av.new.retPct) + '">' + pctS(av.new.retPct, 1) + '</div><div class="ins-s">투입 ' + kor(av.new.amt) + '원 · 승률 ' + av.new.winRate.toFixed(0) + '%</div></div>' +
-          '<div class="ins-box ' + (av.down.retPct >= 0 ? 'good' : 'bad') + '"><div class="ins-k">물타기 · 평단↓ (' + av.down.n + '건)</div><div class="ins-v ' + cls(av.down.retPct) + '">' + pctS(av.down.retPct, 1) + '</div><div class="ins-s">투입 ' + kor(av.down.amt) + '원 · 승률 ' + av.down.winRate.toFixed(0) + '%</div></div>' +
-          '<div class="ins-box ' + (av.up.retPct >= 0 ? 'good' : 'bad') + '"><div class="ins-k">불타기 · 평단↑ (' + av.up.n + '건)</div><div class="ins-v ' + cls(av.up.retPct) + '">' + pctS(av.up.retPct, 1) + '</div><div class="ins-s">투입 ' + kor(av.up.amt) + '원 · 승률 ' + av.up.winRate.toFixed(0) + '%</div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">물타기 vs 불타기 성적표</div><span class="m-tag">추가 매수 비교</span></div>' +
+        '<div class="m-verdict"><div class="m-big">' + avWin + '<small> 우세</small></div>' +
+          '<div class="m-lead">물타기 <b class="' + cls(av.down.retPct) + '">' + pctS(av.down.retPct, 1) + '</b> vs 불타기 <b class="' + cls(av.up.retPct) + '">' + pctS(av.up.retPct, 1) + '</b></div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">신규 진입 <small>' + av.new.n + '건 · ' + kor(av.new.amt) + '원 · 승률 ' + av.new.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(av.new.retPct) + '">' + pctS(av.new.retPct, 1) + '</span></div>' + divBarHTML(av.new.retPct, avMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">물타기 (평단↓) <small>' + av.down.n + '건 · ' + kor(av.down.amt) + '원 · 승률 ' + av.down.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(av.down.retPct) + '">' + pctS(av.down.retPct, 1) + '</span></div>' + divBarHTML(av.down.retPct, avMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">불타기 (평단↑) <small>' + av.up.n + '건 · ' + kor(av.up.amt) + '원 · 승률 ' + av.up.winRate.toFixed(0) + '%</small></span><span class="vbar-val ' + cls(av.up.retPct) + '">' + pctS(av.up.retPct, 1) + '</span></div>' + divBarHTML(av.up.retPct, avMax) + '</div>' +
         '</div>' +
       '</section>';
 
-    /* 기존 4대 패턴 진단 */
-    var slItems = sl.cases.slice(0, 3).map(function(x){
-      return '<div class="pat-item"><b>' + esc(x.name) + '</b> ' + esc(x.sell_date) + ' ' + won(x.sell_price_won) + '(' + x.sell_loss_pct + '%) 손절 <span class="arrow">→</span> ' + esc(x.buy_date) + ' ' + won(x.buy_price_won) + ' 재진입 <b class="up">' + x.ratio + '배</b></div>';
-    }).join('');
-    var hpItems = hp.top.slice(0, 3).map(function(x){
-      return '<div class="pat-item"><b>' + esc(x.name) + '</b> 매수금액의 ' + x.share_85_pct + '%가 최고가 85% 이상 <span class="arrow">·</span> 기간 최고 ' + won(x.max_buy_price_won) + ' → 현재 ' + won(x.current_price_won) + '</div>';
-    }).join('');
-    var e = evs.etf, si = evs.single, one = evs.one_share;
+    /* 4) 기본 패턴 요약 (간결 리스트형) */
+    var e = evs.etf, si = evs.single;
     var yrs = t.years && t.years.length === 2 ? (t.years[0] % 100) + '~' + (t.years[1] % 100) + '년' : '최근 2년';
-
     var patHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">4대 기본 패턴 진단</div><span class="badge">객관적 수치</span></div>' +
-        '<div class="pat"><div class="pat-head"><div class="pat-num">1</div><div class="pat-title">저점 손절 후 고가 재진입</div></div>' +
-          '<div class="pat-big">' + sl.count + '개 종목<small>손실 매도 뒤 더 비싸게 다시 샀어요</small></div>' +
-          '<div class="pat-list">' + slItems + '</div></div>' +
-        '<div class="pat"><div class="pat-head"><div class="pat-num">2</div><div class="pat-title">' + yrs + ' 회전율 폭발</div></div>' +
-          '<div class="pat-big">' + (t.sum_2y_won / 1e8).toFixed(1) + '억<small>' + yrs + ' 회전 · 5년 전체의 ' + t.share_2y_pct + '%</small></div>' +
-          '<div class="pat-body">매도 ' + (t.sell_2y_won / 1e8).toFixed(1) + '억 × 제비용률 ' + t.est_cost_rate_pct + '% = 추정 거래비용 약 <b>' + kor(t.est_cost_won) + '원</b></div></div>' +
-        '<div class="pat"><div class="pat-head"><div class="pat-num">3</div><div class="pat-title">고점 추격 매수 구간</div></div>' +
-          '<div class="pat-big">' + hp.share_85_pct + '%<small>최고가 85% 이상 가격대 체결 (95% 이상 ' + hp.share_95_pct + '%)</small></div>' +
-          '<div class="pat-list">' + hpItems + '</div></div>' +
-        '<div class="pat"><div class="pat-head"><div class="pat-num">4</div><div class="pat-title">개별주 vs 적립식 ETF ' + e.count + '종</div></div>' +
-          '<div class="vs"><div class="vs-box win"><div class="vl">적립식 ETF ' + e.count + '종</div><div class="vv ' + cls(e.unrealized_pnl_won) + '">' + kor(e.unrealized_pnl_won, { sign:true }) + '원</div><div class="vs2">' + pctS(e.unrealized_pct, 1) + '</div></div>' +
-          '<div class="vs-box"><div class="vl">개별주 ' + si.count + '종목</div><div class="vv ' + cls(si.unrealized_pnl_won) + '">' + kor(si.unrealized_pnl_won, { sign:true }) + '원</div><div class="vs2">' + pctS(si.unrealized_pct, 1) + '</div></div></div>' +
-          '<div class="pat-body">1주(소수점 포함) 정찰병 <b>' + one.count + '개</b></div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">4대 기본 습관 요약</div><span class="m-tag">핵심 수치</span></div>' +
+        '<div class="m-list" style="margin-top:0;border-top:0">' +
+          '<div class="m-item"><div class="m-item-l"><div class="m-item-t">저점 손절 후 고가 재진입</div><div class="m-item-s">' + sl.cases.slice(0, 2).map(function(x){ return esc(x.name) + ' ' + x.ratio + '배'; }).join(' · ') + '</div></div><div class="m-item-r">' + sl.count + '종목</div></div>' +
+          '<div class="m-item"><div class="m-item-l"><div class="m-item-t">' + yrs + ' 회전율 집중</div><div class="m-item-s">총 ' + (t.sum_2y_won / 1e8).toFixed(1) + '억 · 추정 비용 ' + kor(t.est_cost_won) + '원</div></div><div class="m-item-r">' + t.share_2y_pct + '%</div></div>' +
+          '<div class="m-item"><div class="m-item-l"><div class="m-item-t">고점 추격 매수 (최고가 85%+)</div><div class="m-item-s">95% 이상 체결 비중 ' + hp.share_95_pct + '%</div></div><div class="m-item-r">' + hp.share_85_pct + '%</div></div>' +
+          '<div class="m-item"><div class="m-item-l"><div class="m-item-t">적립식 ETF ' + e.count + '종 vs 개별주 ' + si.count + '종</div><div class="m-item-s">ETF ' + kor(e.unrealized_pnl_won, { sign:true }) + '원 vs 개별주 ' + kor(si.unrealized_pnl_won, { sign:true }) + '원</div></div><div class="m-item-r"><span class="' + cls(e.unrealized_pct) + '">' + pctS(e.unrealized_pct, 1) + '</span></div></div>' +
+        '</div>' +
       '</section>';
 
     bodyHTML = dispHTML + tiltHTML + avgHTML + patHTML;
@@ -3140,9 +3228,9 @@ function renderMirror(v){
 
   /* ===================== SUB 4: 자본·업종 (히트맵 · 파레토 · 업종지도 · 체류효율 · 실현손익) ===================== */
   else {
-    /* ⑦ 보유기간 × 베팅 크기 2차원 히트맵 */
+    /* 1) 보유기간 × 베팅 크기 2차원 히트맵 */
     var hm = dp.heatmap;
-    var hmHead = '<tr><th class="rowh">보유 \\ 베팅</th>' + hm.cols.map(function(c){ return '<th>' + esc(c.label) + '</th>'; }).join('') + '</tr>';
+    var hmHead = '<tr><th class="rowh">보유 \\ 베팅</th>' + hm.cols.map(function(col){ return '<th>' + esc(col.label) + '</th>'; }).join('') + '</tr>';
     var hmBody = hm.rows.map(function(r){
       return '<tr><th class="rowh">' + esc(r.label) + '</th>' + hm.cols.map(function(col){
         var cell = hm.cells[r.key + '|' + col.key];
@@ -3153,67 +3241,61 @@ function renderMirror(v){
       }).join('') + '</tr>';
     }).join('');
     var hmHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">📊 보유기간 × 베팅크기 2차원 히트맵</div><span class="badge">' + detailBadge + ' · 내 주특기 vs 금지구역</span></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">보유기간 × 베팅크기 히트맵</div><span class="m-tag">주특기 vs 금지구역</span></div>' +
         '<div class="hm-wrap"><table class="hm-table"><thead>' + hmHead + '</thead><tbody>' + hmBody + '</tbody></table></div>' +
-        '<div class="ins-grid2">' +
-          (hm.sweetSpot ? '<div class="ins-box good"><div class="ins-k">🎯 최고 구역 (Sweet Spot)</div><div class="ins-v up">' + esc(hm.sweetSpot.tag) + '</div><div class="ins-s">' + kor(hm.sweetSpot.pnl, { sign:true }) + '원 · 승률 ' + hm.sweetSpot.winRate.toFixed(0) + '%</div></div>' : '') +
-          (hm.dangerZone ? '<div class="ins-box bad"><div class="ins-k">⛔ 최악 구역 (Danger Zone)</div><div class="ins-v down">' + esc(hm.dangerZone.tag) + '</div><div class="ins-s">' + kor(hm.dangerZone.pnl, { sign:true }) + '원 · 승률 ' + hm.dangerZone.winRate.toFixed(0) + '%</div></div>' : '') +
+        '<div class="m-strip two">' +
+          '<div class="m-stat"><div class="sk">최고 구역 (Sweet Spot)</div><div class="sv up">' + (hm.sweetSpot ? esc(hm.sweetSpot.tag) : '-') + '</div><div class="ss">' + (hm.sweetSpot ? kor(hm.sweetSpot.pnl, { sign:true }) + ' · ' + hm.sweetSpot.winRate.toFixed(0) + '%' : '') + '</div></div>' +
+          '<div class="m-stat"><div class="sk">최악 구역 (Danger Zone)</div><div class="sv down">' + (hm.dangerZone ? esc(hm.dangerZone.tag) : '-') + '</div><div class="ss">' + (hm.dangerZone ? kor(hm.dangerZone.pnl, { sign:true }) + ' · ' + hm.dangerZone.winRate.toFixed(0) + '%' : '') + '</div></div>' +
         '</div>' +
       '</section>';
 
-    /* ⑧ 파레토(Power Law) 의존도 */
+    /* 2) 파레토(Power Law) 의존도 — 3단 시각 바 */
     var pr = dp.pareto;
+    var prMax = Math.max(Math.abs(pr.total), Math.abs(pr.exTop3), Math.abs(pr.exBot3), 1);
     var paretoHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🏆 파레토(Power Law) 의존도</div><span class="badge">' + totalPlus + (state.hideSpac ? ' · 스팩 제외 ' + fN + '종목' : ' · 스팩 포함 ' + tN + '종목') + '</span></div>' +
-        '<div class="card-sub">기준: 실현손익 ' + rN + '종목' + (hN ? ' + 보유만 있는 ' + hN + '종목' : '') + ' = ' + tN + '종목 집계(실현 + 평가 + 배당). <b>' + detailBadge + '</b>와는 모집단이 다릅니다.</div>' +
-        '<div class="ins-grid3">' +
-          '<div class="ins-box blue"><div class="ins-k">전체 누적 총손익</div><div class="ins-v ' + cls(pr.total) + '">' + kor(pr.total, { sign:true }) + '원</div><div class="ins-s">실현 + 평가 + 세후배당</div></div>' +
-          '<div class="ins-box warn"><div class="ins-k">상위 3종목 빼면?</div><div class="ins-v ' + cls(pr.exTop3) + '">' + kor(pr.exTop3, { sign:true }) + '원</div><div class="ins-s">' + pr.top3.map(function(x){ return esc(x.name); }).join(', ') + ' 제외</div></div>' +
-          '<div class="ins-box good"><div class="ins-k">하위 3종목 안 샀으면?</div><div class="ins-v ' + cls(pr.exBot3) + '">' + kor(pr.exBot3, { sign:true }) + '원</div><div class="ins-s">' + pr.bot3.map(function(x){ return esc(x.name); }).join(', ') + ' 제외</div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">파레토(Power Law) 의존도</div><span class="m-tag">' + pr.count + '종목</span></div>' +
+        '<div class="m-verdict"><div class="m-big ' + cls(pr.exBot3) + '">' + kor(pr.exBot3, { sign:true }) + '<small>원 (하위 3종목 제외 시)</small></div>' +
+          '<div class="m-lead">현재 총손익 <b>' + kor(pr.total, { sign:true }) + '원</b> · 상위 3종목 제외 시 <b class="' + cls(pr.exTop3) + '">' + kor(pr.exTop3, { sign:true }) + '원</b></div></div>' +
+        '<div class="vbars">' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">하위 3종목 제외 <small>' + pr.bot3.map(function(x){ return esc(x.name); }).join(', ') + '</small></span><span class="vbar-val ' + cls(pr.exBot3) + '">' + kor(pr.exBot3, { sign:true }) + '</span></div>' + divBarHTML(pr.exBot3, prMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">전체 누적 총손익</span><span class="vbar-val ' + cls(pr.total) + '">' + kor(pr.total, { sign:true }) + '</span></div>' + divBarHTML(pr.total, prMax) + '</div>' +
+          '<div class="vbar-row"><div class="vbar-top"><span class="vbar-lbl">상위 3종목 제외 <small>' + pr.top3.map(function(x){ return esc(x.name); }).join(', ') + '</small></span><span class="vbar-val ' + cls(pr.exTop3) + '">' + kor(pr.exTop3, { sign:true }) + '</span></div>' + divBarHTML(pr.exTop3, prMax) + '</div>' +
         '</div>' +
-        '<div class="card-note">홈런 3개를 더 찾는 것보다, 치명적 실수 3번을 줄였을 때 자산이 얼마나 크게 바뀌는지 비교해 보세요.</div>' +
       '</section>';
 
-    /* ⑨ 업종(능력 범위) 지도 & 실질 분산도 */
+    /* 3) 업종(능력 범위) 지도 & 실질 분산도 — 좌우 손익 막대 */
     var sc2 = dp.sector;
+    var secMax = Math.max.apply(null, sc2.list.map(function(s){ return Math.abs(s.totalPnl); }).concat([1]));
     var secHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">🗺️ 업종(능력 범위) 지도 &amp; 실질 분산도</div><span class="badge">' + totalBadge + ' · 실질 분산도 ' + sc2.effectiveBets.toFixed(1) + '업종</span></div>' +
-        '<div class="card-sub">기준: 실현손익 ' + rN + '종목' + (hN ? ' + 보유만 있는 ' + hN + '종목' : '') + ' = ' + tN + '종목 중 ' + (state.hideSpac ? '스팩 ' + scp.spacCount + '종목 제외 ' + fN + '종목' : '스팩 포함 ' + fN + '종목') + ' — <b>' + detailBadge + '</b>와는 범위가 다릅니다. 업종은 종목명 키워드 자동 분류(시트 종목섹터로 덮어쓰기).</div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">업종별 능력 범위 &amp; 실질 분산도</div><span class="m-tag">' + sc2.list.length + '개 업종</span></div>' +
+        '<div class="m-verdict"><div class="m-big">' + sc2.effectiveBets.toFixed(1) + '<small>업종 (실질 분산도)</small></div>' +
+          '<div class="m-lead">현재 원금 비중 기준 · 상위 6종목 쏠림 <b>' + c.top6_share_pct + '%</b></div></div>' +
         '<div>' + sc2.list.map(function(s){
           var wr = s.count ? Math.round(s.wins / s.count * 100) : 0;
           var wPct = sc2.totalPrin > 0 ? (s.principal / sc2.totalPrin * 100).toFixed(1) : '0.0';
-          return '<div class="sec-row"><div><div class="sec-name">' + esc(s.sector) + ' <span class="badge">' + s.count + '종목 · 승률 ' + wr + '%</span></div>' +
-            '<div class="sec-sub">현재 원금 ' + kor(s.principal) + '원(' + wPct + '%) · 배당 ' + kor(s.divNet) + '원</div></div>' +
-            '<div class="sec-pnl ' + cls(s.totalPnl) + '">' + kor(s.totalPnl, { sign:true }) + '원</div></div>';
+          return '<div class="sec-item"><div class="sec-top"><div><span class="sec-name">' + esc(s.sector) + '</span><span class="sec-meta">' + s.count + '종 · 승률 ' + wr + '% · 원금 ' + wPct + '%</span></div>' +
+            '<span class="sec-pnl ' + cls(s.totalPnl) + '">' + kor(s.totalPnl, { sign:true }) + '</span></div>' +
+            '<div style="margin-top:6px">' + divBarHTML(s.totalPnl, secMax) + '</div></div>';
         }).join('') + '</div>' +
       '</section>';
 
-    /* ⑩ 자금 체류 효율 & 묶인 자금 기회비용 */
+    /* 4) 자금 체류 효율 & 기회비용 */
     var cap = dp.capital;
     var capHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">⏱️ 자금 체류 효율 &amp; 묶인 원금 기회비용</div><span class="badge">' + detailBadge + ' · 시간 가치 진단</span></div>' +
-        '<div class="ins-grid2">' +
-          '<div class="ins-box blue"><div class="ins-k">자금 체류 연환산 수익률</div><div class="ins-v ' + cls(cap.annYieldPct) + '">' + pctS(cap.annYieldPct, 1) + ' / 년</div><div class="ins-s">연평균 가동 원금 약 ' + kor(cap.avgCapitalYears) + '원 기준</div></div>' +
-          '<div class="ins-box warn"><div class="ins-k">마이너스 묶인 원금 기회비용</div><div class="ins-v">' + kor(cap.trappedPrincipal) + '원</div><div class="ins-s">연 3.5% 예금 시 연 <b>' + kor(cap.oppCostDeposit) + '원</b> · 지수 8% 시 연 <b>' + kor(cap.oppCostIndex) + '원</b></div></div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">자금 체류 효율 &amp; 기회비용</div><span class="m-tag">시간 가치</span></div>' +
+        '<div class="m-verdict" style="margin-bottom:10px"><div class="m-big ' + cls(cap.annYieldPct) + '">' + pctS(cap.annYieldPct, 1) + '<small> / 년 (연환산)</small></div>' +
+          '<div class="m-lead">연평균 가동 원금 약 <b>' + kor(cap.avgCapitalYears) + '원</b> 기준</div></div>' +
+        '<div class="m-strip two">' +
+          '<div class="m-stat"><div class="sk">마이너스 묶인 원금</div><div class="sv">' + kor(cap.trappedPrincipal) + '원</div><div class="ss">평가손실 ' + kor(cap.trappedLoss) + '원</div></div>' +
+          '<div class="m-stat"><div class="sk">연간 기회비용</div><div class="sv">' + kor(cap.oppCostDeposit) + ' ~ ' + kor(cap.oppCostIndex) + '</div><div class="ss">예금 3.5% ~ 지수 8%</div></div>' +
         '</div>' +
       '</section>';
 
-    /* 쏠림도 + 전체 실현손익 */
-    var maxShare = Math.max.apply(null, c.top.map(function(x){ return x.share_pct; }).concat([1]));
-    var topBars = c.top.map(function(x, i){
-      return '<div class="hbar-row" title="원금 ' + won(x.principal_won) + ' · 평가 ' + won(x.valuation_won) + '"><div class="hbar-name">' + esc(x.name) + '</div>' +
-        '<div class="hbar-track"><div class="hbar-fill ' + (i >= 6 ? 'soft' : '') + '" style="width:' + Math.max(2, x.share_pct / maxShare * 100).toFixed(1) + '%"></div></div><div class="hbar-val">' + x.share_pct + '%</div></div>';
-    }).join('');
-    var concHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">원금 쏠림도 TOP 10</div><span class="badge">' + detailBadge + ' · 상위 6종목 ' + c.top6_share_pct + '%</span></div>' +
-        '<div class="hbar-list">' + topBars + '</div>' +
-      '</section>';
-
+    /* 5) 실현손익 전체 목록 */
     var rzEff = effectiveRealized(v);
     if (state.hideSpac) rzEff = rzEff.filter(function(x){ return !isSpacName(x.name); });
     var win = rzEff.filter(function(x){ return x.realized_pnl_won > 0; });
@@ -3222,9 +3304,9 @@ function renderMirror(v){
     var loseSum = lose.reduce(function(a, x){ return a + x.realized_pnl_won; }, 0);
 
     var rzHTML =
-      '<section class="card">' +
-        '<div class="section-head"><div class="card-title">' + rzEff.length + '종목 실현손익</div><span class="badge ' + (isAdj ? 'badge-adj' : '') + '">' + totalBadge + ' 실현손익 · ' + (isAdj ? '실측 보정 기준' : '도미노 5년 누적') + '</span></div>' +
-        '<div class="card-sub">이익 ' + win.length + '종목 <b class="up">' + kor(winSum, { sign:true }) + '원</b> · 손실 ' + lose.length + '종목 <b class="down">' + kor(loseSum, { sign:true }) + '원</b>' + (state.hideSpac ? ' · 스팩 제외로 ' + rzEff.length + '종목 표시' : '') + '</div>' +
+      '<section class="m-card">' +
+        '<div class="m-head"><div class="m-title">' + rzEff.length + '종목 실현손익</div><span class="m-tag">' + (isAdj ? '실측 보정' : '5년 누적') + '</span></div>' +
+        '<div class="m-lead" style="margin-top:0">이익 ' + win.length + '종목 <b class="up">' + kor(winSum, { sign:true }) + '원</b> · 손실 ' + lose.length + '종목 <b class="down">' + kor(loseSum, { sign:true }) + '원</b></div>' +
         '<input class="search" id="rzSearch" type="search" placeholder="종목명 검색" value="' + esc(state.realizedQuery) + '" autocomplete="off" style="margin-top:10px">' +
         '<div class="seg rz-tools" id="rzSeg">' +
           '<button type="button" data-mode="top" class="' + (state.realizedMode === 'top' ? 'on' : '') + '">TOP 이익</button>' +
@@ -3236,18 +3318,20 @@ function renderMirror(v){
         '<button type="button" class="btn ghost block more-btn" id="rzMore">더 보기</button>' +
       '</section>';
 
-    bodyHTML = hmHTML + paretoHTML + secHTML + capHTML + concHTML + rzHTML;
+    bodyHTML = hmHTML + paretoHTML + secHTML + capHTML + rzHTML;
   }
 
   root.innerHTML =
-    '<div class="pagehead"><div><h1>메타인지 거울</h1><p>5년 데이터 12대 심층 인사이트 · ' + detailBadge + ' / ' + totalBadge + (isAdj ? ' · 실측 보정 모드' : '') + '</p></div></div>' +
-    subBar + scopeLine + bodyHTML;
+    '<div class="pagehead"><div><h1>메타인지 거울</h1><p>5년 투자 기록 심층 진단' + (isAdj ? ' · 실측 보정 모드' : '') + '</p></div></div>' +
+    subBar + bodyHTML;
 
   $$('#mirrorSubSeg button').forEach(function(b){
     b.onclick = function(){ state.mirrorSub = b.getAttribute('data-sub'); renderMirror(v); };
   });
   var spBtn = $('#btnSpacToggle');
   if (spBtn) spBtn.onclick = function(){ state.hideSpac = !state.hideSpac; renderActive(); };
+  var infoBtn = $('#btnScopeInfo');
+  if (infoBtn) infoBtn.onclick = function(){ openScopeSheet(dp); };
 
   if (sub === 'capital'){
     $$('#rzSeg button').forEach(function(b){
