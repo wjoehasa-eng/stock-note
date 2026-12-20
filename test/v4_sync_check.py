@@ -1,4 +1,4 @@
-"""주식노트 v4.2.0 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
+"""주식노트 v5.0 시트 동기화 시험 (Playwright + Code.gs 목업, 개인정보 0%).
 
     python3 test/v4_sync_check.py
 
@@ -10,8 +10,10 @@
       v4.1.1: ① 이미 데이터가 있는 기기의 새로고침(syncLoad(false)) 시트 최신본 반영 ·
               ② 실데이터 기준일(basis_date) 이전/당일 기록 제외·이후 기록만 합산(이중집계 방지) ·
               ③ 실측 보정 모드에서 괴리 종목 신규 시트 매도 손익이 탭1·탭3 모두에 합산.
-      v4.2.0: 메타인지 거울 4서브탭 · 실현손익은 「자본·업종」 서브탭에서 확인 · 범위 배지(상세 FIFO / 전체).
-      v4.2.1: 무채색 m-card 리디자인 · 범위 안내는 [ⓘ 기준] → '분석 기준 안내' 시트(상세 FIFO / 전체).
+      v4.2.0: 메타인지 거울 심층 인사이트 엔진 · 실현손익은 「자본·업종」 렌즈에서 확인 · 범위 배지(상세 FIFO / 전체).
+      v4.2.1: 범위 안내는 [ⓘ 기준] → '분석 기준 안내' 시트(상세 FIFO / 전체).
+      v5.0: 상단 글로벌 [앱 표시 / 실측 보정] 스위치(#globalScoreMode) · 벤토 조종석(.bento/.b-card) ·
+            메타인지 랩 3렌즈(.lens-tabs: 핵심 진단 / 손가락·교체 검증 / 자본·업종·히트맵) · SVG 시각화.
 """
 import asyncio, base64, functools, json, os, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -131,9 +133,10 @@ async def main():
         await pg.click('#tabbar button[data-view="score"]')
         await pg.wait_for_timeout(300)
         t1a = await pg.inner_text('#scoreRoot')
-        await pg.click('#scoreSeg button[data-mode="adjusted"]')
+        await pg.click('#globalScoreMode button[data-gmode="adjusted"]')
         await pg.wait_for_timeout(200)
         adj_before = await pg.inner_text('#scoreRoot')
+        ok('1 상단 글로벌 스위치(실측 보정) 전환', '실측 보정 누적 순수익' in adj_before and 'on' in await pg.get_attribute('#globalScoreMode button[data-gmode="adjusted"]', 'class'))
 
         # ---- 2. 새 매수 입력(산 이유·확신도·자가점검) → 시트 저장(16열) ----
         await pg.click('#tabbar button[data-view="records"]')
@@ -337,10 +340,10 @@ async def main():
                 await pg8.goto(BASE + 'index.html#s=' + b64url(MOCK), wait_until='networkidle')
                 await pg8.wait_for_timeout(1400)
                 exp_adj = base_adj + add; exp_app = base_app + add; exp_row = float(disc['namu_net_won']) + add
-                await pg8.click('#scoreSeg button[data-mode="adjusted"]')
+                await pg8.click('#globalScoreMode button[data-gmode="adjusted"]')
                 await pg8.wait_for_timeout(250)
                 s8 = await pg8.inner_text('#scoreRoot')
-                ok('8 탭1(성적표) 실측 보정 실현수익에 신규 매도 손익 합산', '실현수익 · 실측 보정' in s8 and kor(exp_adj) in s8, (kor(exp_adj), s8[:120]))
+                ok('8 탭1(조종석) 실측 보정 실현수익에 신규 매도 손익 합산', '실측 보정 누적 순수익' in s8 and '실측 보정 반영' in s8 and kor(exp_adj) in s8, (kor(exp_adj), s8[:120]))
                 num8 = await pg8.evaluate("""() => { var v = window.__snView;
                     var row = v.realized_by_stock.filter(function(x){ return x.name === 'SNT다이내믹스'; })[0] || null;
                     return { appReal:v.portfolio.app.realized_pnl_won, adjReal:v.portfolio.adjusted.realized_pnl_won,
@@ -352,19 +355,19 @@ async def main():
                 t8m = await pg8.inner_text('#mirrorRoot')
                 sc8 = await pg8.evaluate('() => window.__snView.deep.scope')
                 d8 = f"상세 {sc8['detailStocks']}종목 FIFO"; tt8 = f"전체 {sc8['realizedStocks']}종목"
-                ok('8 v4.2.1 거울 4서브탭·m-card', await pg8.locator('#mirrorSubSeg button').count() == 4 and await pg8.locator('#mirrorRoot .m-card').count() >= 3 and '투자 건강도 요약' in t8m and 'NaN' not in t8m and 'undefined' not in t8m, t8m[:160])
+                ok('8 v5.0 메타인지 랩 3렌즈·b-card', await pg8.locator('#mirrorLensSeg button').count() == 3 and await pg8.locator('#mirrorRoot .bento').count() == 1 and await pg8.locator('#mirrorRoot .b-card').count() >= 3 and '4축 투자 건강도' in t8m and '자동 생성 투자 헌법' in t8m and 'NaN' not in t8m and 'undefined' not in t8m, t8m[:160])
                 await pg8.click('#btnScopeInfo')
                 await pg8.wait_for_timeout(200)
                 sb8 = await pg8.inner_text('#sheetBody')
                 ok('8 v4.2.1 ⓘ 기준 → 분석 기준 안내 시트', await pg8.inner_text('#sheetTitle') == '분석 기준 안내' and d8 in sb8 and tt8 in sb8, (d8, tt8, sb8[:120]))
                 await pg8.click('#btnScopeClose')
                 await pg8.wait_for_timeout(150)
-                await pg8.click('#mirrorSubSeg button[data-sub="capital"]')
+                await pg8.click('#mirrorLensSeg button[data-lens="capital"]')
                 await pg8.wait_for_timeout(300)
                 await pg8.fill('#rzSearch', GAP_NAME)
                 await pg8.wait_for_timeout(250)
                 rz8 = await pg8.inner_text('#rzList')
-                ok('8 탭3(거울) 종목 목록에 보정값+신규 손익 표시', GAP_NAME in rz8 and '실측보정' in rz8 and '주식노트' in rz8 and kor(exp_row) in rz8, rz8[:200])
+                ok('8 탭3(메타인지 랩) 종목 목록에 보정값+신규 손익 표시', GAP_NAME in rz8 and '실측보정' in rz8 and '주식노트' in rz8 and kor(exp_row) in rz8, rz8[:200])
                 ok('8 콘솔 오류 0(8)', len(errs8) == 0, errs8[:3])
                 await ctx8.close()
             else:

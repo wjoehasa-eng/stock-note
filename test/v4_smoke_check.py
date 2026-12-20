@@ -1,14 +1,17 @@
-"""주식노트 v4.2.1 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
+"""주식노트 v5.0 벤토 조종석 리디자인 구조 점검 (Playwright, 익명 데모만 사용 — 개인정보 0%).
 
     python3 test/v4_smoke_check.py            # 로컬
     python3 test/v4_smoke_check.py --live     # 라이브(gh-pages) 포함
 
-확인: 4탭 렌더 · 고수매칭 탭 제거 · 네이버/자가점검 UI 복원(산/판 이유 칩·확신도·4문항·규율점수) ·
-      삭제 잠금(평소 삭제 버튼 0개 → 관리자 모드 ON일 때만) · 성적표 토글 ·
-      원금 vs 자산 추이(과거 5년 파란 자산선·기간 칩·툴팁) · 메타인지 브리핑 카드 ·
-      메타인지 거울 4서브탭(종합·헌법 / 손가락 검증 / 행동·심리 / 자본·업종) · v4.2.1 무채색 리디자인(.m-card /
-      .vbars / .split-bar / .m-strip / .m-list) · [ⓘ 기준] → 분석 기준 안내 시트(상세 FIFO vs 전체) ·
-      스팩 제외 토글 · 시뮬레이터 슬라이더 연동 · 콘솔 오류 0건 · sw 캐시 v19.
+확인: 4탭(조종석 · 매매·배당 · 메타인지 랩 · 시뮬레이터) 렌더 · 고수매칭 탭 제거 ·
+      상단 글로벌 스위치(#globalScoreMode: 앱 표시 ↔ 실측 보정) · 12-Column Bento Grid(.bento/.b-card) ·
+      SVG 시각화(손익 구조 폭포수 · 투자 건강도 레이더 · 보유기간×수익률 산점도 · 비중 도넛 · 비교 막대) ·
+      원금 vs 자산 추이(과거 5년 파란 자산선·기간 칩·툴팁) · 연도별 회전액/배당 차트 스위치 ·
+      매매·배당 2열 워크스페이스·네이버/자가점검 UI 복원(산/판 이유 칩·확신도·4문항·규율점수) ·
+      삭제 잠금(평소 삭제 버튼 0개 → 관리자 모드 ON일 때만) ·
+      메타인지 랩 3개 집중 렌즈(.lens-tabs: 핵심 진단 / 손가락·교체 검증 / 자본·업종·히트맵) ·
+      드릴다운 모달 · [ⓘ 기준] → 분석 기준 안내 시트 · 스팩 제외 토글 · 시뮬레이터 슬라이더 연동 ·
+      콘솔 오류 0건 · sw 캐시 v20.
 """
 import asyncio, functools, os, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -42,9 +45,20 @@ async def check(page, base, tag):
     page.on("pageerror", lambda e: errs.append("PAGEERROR: " + str(e)))
     await page.goto(base + "?demo=1", wait_until="networkidle")
     await page.wait_for_timeout(500)
+
+    # ---- 탭 명칭 (v5.0) ----
+    tab_text = await page.inner_text("#tabbar")
+    ok(f"{tag}: 탭명 조종석·매매·배당·메타인지 랩·시뮬레이터",
+       all(x in tab_text for x in ["조종석", "매매·배당", "메타인지 랩", "시뮬레이터"]), tab_text.replace("\n", " "))
+
+    # ---- 탭 1: 조종석 ----
     t1 = await page.inner_text("#scoreRoot")
-    ok(f"{tag}: 성적표 렌더", "성적표" in t1 and "실측 보정" in t1)
+    ok(f"{tag}: 조종석 렌더", "투자 조종석" in t1 and "누적 순수익" in t1)
     ok(f"{tag}: 고수매칭 탭 제거", "고수매칭" not in t1)
+    ok(f"{tag}: 벤토 그리드(.bento · .b-card)",
+       await page.locator("#scoreRoot .bento").count() == 1 and await page.locator("#scoreRoot .b-card").count() >= 5,
+       (await page.locator("#scoreRoot .bento").count(), await page.locator("#scoreRoot .b-card").count()))
+    ok(f"{tag}: SVG 손익 구조 폭포수", await page.locator('#scoreRoot svg[aria-label="손익 구조 폭포수 차트"]').count() == 1)
     ok(f"{tag}: 원금 vs 자산 추이", "원금 vs 자산 추이" in t1 and await page.locator("#trSvg").count() == 1)
     blue = page.locator('#trSvg path[stroke="#3182F6"]')
     bd = await blue.get_attribute("d") if await blue.count() else ""
@@ -60,13 +74,35 @@ async def check(page, base, tag):
     await page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
     await page.wait_for_timeout(150)
     ok(f"{tag}: 추이 툴팁", "on" in await page.get_attribute("#trendTip", "class") and "원금 대비 차이" in await page.inner_text("#trendTip"))
-    await page.click('#scoreSeg button[data-mode="adjusted"]')
+
+    # ---- 글로벌 손익 기준 스위치 (#globalScoreMode) ----
+    gm = await page.inner_text("#globalScoreMode")
+    ok(f"{tag}: 글로벌 스위치(앱 표시 / 실측 보정)", "앱 표시" in gm and "실측 보정" in gm and await page.locator("#globalScoreMode button").count() == 2, gm.replace("\n", " "))
+    await page.click('#globalScoreMode button[data-gmode="adjusted"]')
     await page.wait_for_timeout(200)
-    ok(f"{tag}: 실측 보정 토글", "실측 보정 누적손익" in await page.inner_text("#scoreRoot"))
+    t1adj = await page.inner_text("#scoreRoot")
+    ok(f"{tag}: 글로벌 실측 보정 전환", "실측 보정 누적 순수익" in t1adj and "실측 보정 기준" in t1adj and "on" in await page.get_attribute('#globalScoreMode button[data-gmode="adjusted"]', "class"))
+    await page.click('#globalScoreMode button[data-gmode="app"]')
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: 글로벌 앱 표시 복귀", "앱 표시 누적 순수익" in await page.inner_text("#scoreRoot"))
+
+    # ---- 연도별 흐름 차트 스위치 ----
+    await page.click('#scoreChartSeg button[data-ctab="div"]')
+    await page.wait_for_timeout(200)
+    t1div = await page.inner_text("#scoreRoot")
+    ok(f"{tag}: 연도별 배당·세금 차트 전환",
+       await page.locator('#scoreRoot svg[aria-label="연도별 세후 배당 막대그래프"]').count() == 1 and "세후 누적" in t1div)
+    await page.click('#scoreChartSeg button[data-ctab="turnover"]')
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: 연도별 회전액 차트 복귀", await page.locator('#scoreRoot svg[aria-label="연도별 매매 회전액 막대그래프"]').count() == 1)
+    ok(f"{tag}: 나무증권 실측 교차검증 카드", "증권사(나무증권) 실측 교차검증" in t1)
+
+    # ---- 탭 2: 매매·배당 ----
     await page.click('#tabbar button[data-view="records"]')
     await page.wait_for_timeout(250)
     t2 = await page.inner_text("#recordsRoot")
-    ok(f"{tag}: 매매·배당 기록 탭", "종목별 타임라인" in t2 and await page.locator("#tlSelect option").count() >= 1)
+    ok(f"{tag}: 매매·배당 기록 탭", "매매·배당 기록" in t2 and "종목별 타임라인" in t2 and await page.locator("#tlSelect option").count() >= 1)
+    ok(f"{tag}: 2열 워크스페이스(.split-ws)", await page.locator("#recordsRoot .split-ws").count() == 1)
     ok(f"{tag}: 타임라인 연도 헤더", await page.locator(".tl-year").count() >= 1)
     ok(f"{tag}: 복기 카드 복원", all(x in t2 for x in ["매도 복기 요약", "산 이유별 성적표", "판 이유별 성적표", "매매 규율 자가점검"]))
     ok(f"{tag}: 평소 삭제 버튼 0개", await page.locator("#recordsRoot .adm-del").count() == 0 and "✕" not in t2)
@@ -88,17 +124,31 @@ async def check(page, base, tag):
     await page.click("#btnAdminLock")
     await page.wait_for_timeout(200)
     ok(f"{tag}: 잠금 시 삭제 버튼 다시 0개", await page.locator("#recordsRoot .adm-del").count() == 0)
+
+    # ---- 탭 3: 메타인지 랩 (v5.0 3개 집중 렌즈) ----
     await page.click('#tabbar button[data-view="mirror"]')
     await page.wait_for_timeout(250)
     t3 = await page.inner_text("#mirrorRoot")
-    ok(f"{tag}: 메타인지 건강도 요약", "투자 건강도 요약" in t3 and all(x in t3 for x in ["분산도", "추격매수", "회전효율", "배당방어"]))
-    ok(f"{tag}: v4.2.1 m-card 리디자인", await page.locator("#mirrorRoot .m-card").count() >= 3 and await page.locator("#mirrorRoot .mg-grid .mg-item").count() == 4 and "5년 데이터 기반 투자 헌법" in t3 and await page.locator("#mirrorRoot .m-rules .m-rule").count() >= 1)
-    ok(f"{tag}: 구형 ins-box/범위 설명문 제거", await page.locator("#mirrorRoot .ins-box, #mirrorRoot .ins-grid2, #mirrorRoot .ins-grid3, #mirrorRoot .scope-note").count() == 0)
-    ok(f"{tag}: v4.2 4서브탭", await page.locator("#mirrorSubSeg button").count() == 4 and all(x in t3 for x in ["종합·헌법", "손가락 검증", "행동·심리", "자본·업종"]))
+    ok(f"{tag}: 메타인지 랩 렌더", "메타인지 랩" in t3 and "5년 데이터를 차트와 패턴으로 해부합니다" in t3)
+    ok(f"{tag}: 3개 집중 렌즈(.lens-tabs)",
+       await page.locator("#mirrorRoot .lens-tabs").count() == 1 and await page.locator("#mirrorLensSeg button").count() == 3
+       and all(x in t3 for x in ["핵심 진단", "손가락·교체 검증", "자본·업종·히트맵"]),
+       (await page.locator("#mirrorLensSeg button").count(), t3[:120].replace("\n", " ")))
+    ok(f"{tag}: 핵심 진단 — 벤토 카드·헌법",
+       await page.locator("#mirrorRoot .bento").count() == 1 and await page.locator("#mirrorRoot .b-card").count() == 4
+       and "4축 투자 건강도" in t3 and "자동 생성 투자 헌법" in t3 and await page.locator("#mirrorRoot .m-rules .m-rule").count() >= 1)
+    ok(f"{tag}: 핵심 진단 — SVG 레이더·산점도·비교바",
+       await page.locator('#mirrorRoot svg[aria-label="투자 건강도 레이더 차트"]').count() == 1
+       and await page.locator('#mirrorRoot svg[aria-label="보유기간 대 수익률 산점도"]').count() == 1
+       and await page.locator('#mirrorRoot svg[aria-label="비교 막대 차트"]').count() == 1
+       and await page.locator("#mirrorRoot .sc-pt").count() >= 1,
+       (await page.locator("#mirrorRoot svg").count(), await page.locator("#mirrorRoot .sc-pt").count()))
+    ok(f"{tag}: 산점도 툴팁", await page.evaluate("() => !!window.__scLots && window.__scLots.length > 0 && (function(){ var p=document.querySelector('#scSvg .sc-pt'); if(!p) return false; p.dispatchEvent(new PointerEvent('pointerover',{bubbles:true})); return document.getElementById('scTip').classList.contains('on'); })()"))
+
     sc = await page.evaluate("() => window.__snView.deep.scope")
     d_badge = f"상세 {sc['detailStocks']}종목 FIFO"
     t_badge = f"전체 {sc['realizedStocks']}종목"
-    ok(f"{tag}: v4.2.1 ⓘ 기준 버튼", await page.locator("#btnScopeInfo").count() == 1 and "ⓘ 기준" in await page.inner_text("#btnScopeInfo"))
+    ok(f"{tag}: ⓘ 기준 버튼", await page.locator("#btnScopeInfo").count() == 1 and "ⓘ 기준" in await page.inner_text("#btnScopeInfo"))
     await page.click("#btnScopeInfo")
     await page.wait_for_timeout(200)
     sheet_title = await page.inner_text("#sheetTitle")
@@ -107,21 +157,7 @@ async def check(page, base, tag):
     await page.click("#btnScopeClose")
     await page.wait_for_timeout(150)
     ok(f"{tag}: 분석 기준 시트 닫기", "open" not in await page.get_attribute("#modal", "class"))
-    subs = [
-        ("summary", "종합·헌법", ["5년 데이터 기반 투자 헌법", "벤치마크 대결", "금융소득종합과세 한도"], ".vbars"),
-        ("alpha", "손가락 검증", ['"가만히 뒀더라면" 대결', "교체매매(자본 재배치) 성과", "정찰병(1~2주) 매도 타이밍"], ".split-bar"),
-        ("behavior", "행동·심리", ["처분 효과", "대박 직후", "물타기 vs 불타기 성적표", "4대 기본 습관 요약"], ".m-strip"),
-        ("capital", "자본·업종", ["보유기간 × 베팅크기 히트맵", "파레토(Power Law) 의존도", "업종별 능력 범위", "자금 체류 효율", "종목 실현손익"], ".hm-table"),
-    ]
-    for sub, label, keys, sel in subs:
-        await page.click(f'#mirrorSubSeg button[data-sub="{sub}"]')
-        await page.wait_for_timeout(200)
-        tx = await page.inner_text("#mirrorRoot")
-        ok(f"{tag}: 서브탭 {label}", all(k in tx for k in keys), [k for k in keys if k not in tx])
-        ok(f"{tag}: 서브탭 {label} m-card · {sel}", await page.locator("#mirrorRoot .m-card").count() >= 3 and await page.locator(f"#mirrorRoot {sel}").count() >= 1 and await page.locator("#mirrorRoot .m-head .m-title").count() >= 3, (await page.locator("#mirrorRoot .m-card").count(), await page.locator(f"#mirrorRoot {sel}").count()))
-        ov = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-        ok(f"{tag}: 서브탭 {label} 가로 넘침 없음", ov <= 1, ov)
-        ok(f"{tag}: 서브탭 {label} NaN/undefined 없음", not any(w in tx for w in ["NaN", "undefined", "Infinity"]))
+
     sp = await page.inner_text("#btnSpacToggle")
     await page.click("#btnSpacToggle")
     await page.wait_for_timeout(250)
@@ -130,8 +166,56 @@ async def check(page, base, tag):
     await page.click("#btnSpacToggle")
     await page.wait_for_timeout(250)
     ok(f"{tag}: 스팩 토글 복원", "스팩 제외" in await page.inner_text("#btnSpacToggle"))
+
+    ok(f"{tag}: 핵심 진단 NaN/undefined 없음", not any(w in t3 for w in ["NaN", "undefined", "Infinity"]))
+    ov = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    ok(f"{tag}: 핵심 진단 가로 넘침 없음", ov <= 1, ov)
+
+    # 렌즈 2: 손가락·교체 검증
+    await page.click('#mirrorLensSeg button[data-lens="skill"]')
+    await page.wait_for_timeout(250)
+    t3s = await page.inner_text("#mirrorRoot")
+    ok(f"{tag}: 렌즈 손가락·교체 검증 내용",
+       all(k in t3s for k in ['"가만히 뒀더라면" 대결', "교체매매 (자본 재배치)", "대박 직후 & 손절 직후 멘탈", "물타기 vs 불타기 & 정찰병 매도", "정찰병(1~2주) 매도 방어율"]),
+       [k for k in ['"가만히 뒀더라면" 대결', "교체매매 (자본 재배치)", "대박 직후 & 손절 직후 멘탈", "물타기 vs 불타기 & 정찰병 매도"] if k not in t3s])
+    ok(f"{tag}: 렌즈 손가락·교체 검증 b-card·vbars·split-bar",
+       await page.locator("#mirrorRoot .b-card").count() == 4 and await page.locator("#mirrorRoot .vbars").count() >= 2 and await page.locator("#mirrorRoot .split-bar").count() >= 1)
+    await page.click("#btnDrillBh")
+    await page.wait_for_timeout(200)
+    ok(f"{tag}: Buy&Hold 드릴다운 시트", "open" in await page.get_attribute("#modal", "class") and await page.inner_text("#sheetTitle") == "Buy & Hold 대결 전체 종목" and await page.locator("#sheetBody .m-item").count() >= 1)
+    await page.click("#btnDrillClose")
+    await page.wait_for_timeout(150)
+    ok(f"{tag}: 드릴다운 시트 닫기", "open" not in await page.get_attribute("#modal", "class"))
+    ok(f"{tag}: 손가락·교체 검증 NaN/undefined 없음", not any(w in t3s for w in ["NaN", "undefined", "Infinity"]))
+    ov = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    ok(f"{tag}: 손가락·교체 검증 가로 넘침 없음", ov <= 1, ov)
+
+    # 렌즈 3: 자본·업종·히트맵
+    await page.click('#mirrorLensSeg button[data-lens="capital"]')
+    await page.wait_for_timeout(250)
+    t3c = await page.inner_text("#mirrorRoot")
+    ok(f"{tag}: 렌즈 자본·업종 내용",
+       all(k in t3c for k in ["원금 쏠림 & 실질 분산도", "보유기간 × 베팅크기 히트맵", "업종별 누적 총손익", "종목 실현손익"]),
+       [k for k in ["원금 쏠림 & 실질 분산도", "보유기간 × 베팅크기 히트맵", "업종별 누적 총손익", "종목 실현손익"] if k not in t3c])
+    ok(f"{tag}: 렌즈 자본·업종 b-card·히트맵·도넛·실현손익 목록",
+       await page.locator("#mirrorRoot .b-card").count() == 4 and await page.locator("#mirrorRoot .hm-table").count() == 1
+       and await page.locator('#mirrorRoot svg[aria-label="비중 도넛 차트"]').count() == 1
+       and await page.locator("#rzSearch").count() == 1 and await page.locator("#rzList .rrow").count() >= 1)
+    await page.fill("#rzSearch", "데모조선")
+    await page.wait_for_timeout(250)
+    rz = await page.inner_text("#rzList")
+    ok(f"{tag}: 실현손익 검색 동작", "데모조선" in rz and await page.locator("#rzList .rrow").count() >= 1)
+    await page.fill("#rzSearch", "")
+    await page.wait_for_timeout(150)
+    ok(f"{tag}: 자본·업종 NaN/undefined 없음", not any(w in t3c for w in ["NaN", "undefined", "Infinity"]))
+    ov = await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+    ok(f"{tag}: 자본·업종 가로 넘침 없음", ov <= 1, ov)
+
+    # ---- 탭 4: 시뮬레이터 ----
     await page.click('#tabbar button[data-view="sim"]')
     await page.wait_for_timeout(250)
+    t4 = await page.inner_text("#simRoot")
+    ok(f"{tag}: 시뮬레이터 벤토 카드", "시뮬레이터" in t4 and await page.locator("#simRoot .bento").count() == 1 and await page.locator("#simRoot .b-card").count() == 3 and await page.locator("#simSelect").count() == 1)
     before = await page.inner_text("#targetResult")
     await page.evaluate("() => { const s=document.querySelector('#simSlider'); s.value = Math.round(Number(s.max)*0.2); s.dispatchEvent(new Event('input',{bubbles:true})); }")
     await page.wait_for_timeout(200)
@@ -141,6 +225,7 @@ async def check(page, base, tag):
     await page.dispatch_event("#simTarget", "input")
     await page.wait_for_timeout(120)
     ok(f"{tag}: 직접 입력 시 프리셋 해제", "on" not in await page.get_attribute('#targetPresets .preset[data-pct="25"]', "class"))
+    ok(f"{tag}: 전체 가로 넘침 없음", await page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 1)
     ok(f"{tag}: 콘솔 오류 0건", len(errs) == 0, errs[:3])
 
 
@@ -151,9 +236,11 @@ async def main():
         ctx = await b.new_context(viewport={"width": 430, "height": 932}, locale="ko-KR")
         page = await ctx.new_page()
         await check(page, LOCAL, "로컬")
+        sw_local = await page.evaluate("async () => (await (await fetch('sw.js', {cache:'no-store'})).text()).match(/stock-note-v\\d+/)?.[0]")
+        ok("로컬: sw 캐시 v20", sw_local == "stock-note-v20", sw_local)
         if "--live" in sys.argv:
             sw = await page.evaluate("async () => (await (await fetch('sw.js', {cache:'no-store'})).text()).match(/stock-note-v\\d+/)?.[0]")
-            ok("live: sw 캐시 v19", sw == "stock-note-v19", sw)
+            ok("live: sw 캐시 v20", sw == "stock-note-v20", sw)
             page2 = await ctx.new_page()
             await check(page2, LIVE, "라이브")
         await b.close()
