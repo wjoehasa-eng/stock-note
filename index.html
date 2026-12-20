@@ -2198,7 +2198,8 @@ function svgWaterfallChart(realVal, divVal, unrealVal, totalVal){
 }
 
 function svgRadarChart(gauges){
-  var W = 250, H = 220, cx = W / 2, cy = H / 2 + 4, R = 74;
+  /* 라벨이 SVG 밖으로 잘리지 않도록 좌우 여백을 넉넉히 둔다(250x220 → 340x260) */
+  var W = 340, H = 260, cx = W / 2, cy = H / 2 + 4, R = 74;
   var n = gauges.length || 4;
   function pt(i, r){
     var ang = -Math.PI / 2 + (Math.PI * 2 * i / n);
